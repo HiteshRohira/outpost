@@ -1,0 +1,441 @@
+import SwiftUI
+import Combine
+
+/// Shared with the Share Extension (keep in sync with ShareViewController).
+enum ShareInbox {
+    static let key = "shareInbox"
+
+    static let maxItems = 10
+
+    /// Items waiting to be imported (left in place until `remove`).
+    static func pending() -> [String] {
+        AppGroup.defaults?.stringArray(forKey: key) ?? []
+    }
+
+    /// Takes chess.com profile links out of the inbox; returns the newest username.
+    /// Short share links (link.chess.com/…) are followed to see whether they point at a profile.
+    static func takeProfile() async -> String? {
+        var profiles: [(String, String)] = []
+        for item in pending() {
+            if let u = ChessComProfile.username(inLinksOf: item) {
+                profiles.append((item, u))
+            } else if !ChessComProfile.unresolvedLinks(in: item).isEmpty, let u = await ChessComProfile.resolve(item) {
+                profiles.append((item, u))
+            }
+        }
+        guard let last = profiles.last else { return nil }
+        remove(profiles.map(\.0))
+        return last.1
+    }
+
+    /// Removes handled items, keeping anything the extension added meanwhile.
+    static func remove(_ handled: [String]) {
+        guard !handled.isEmpty, let d = AppGroup.defaults else { return }
+        var items = d.stringArray(forKey: key) ?? []
+        for h in handled { if let i = items.firstIndex(of: h) { items.remove(at: i) } }
+        if items.isEmpty { d.removeObject(forKey: key) } else { d.set(Array(items.suffix(maxItems)), forKey: key) }
+    }
+}
+
+enum ImportError: LocalizedError {
+    case needUsername, notFound, invalid, chessCom(ChessComError)
+
+    /// Worth retrying later (network, missing username) rather than dropping.
+    var isTransient: Bool {
+        switch self {
+        case .needUsername: true
+        case .chessCom(let e): e == .network || e == .rateLimited
+        case .notFound, .invalid: false
+        }
+    }
+
+    var errorDescription: String? {
+        switch self {
+        case .needUsername: "Add your chess.com username to import links."
+        case .notFound: "Couldn't find that game in your last 3 months."
+        case .invalid: "That doesn't look like a game link or PGN."
+        case .chessCom(let e): e.errorDescription
+        }
+    }
+}
+
+private struct GamesFile: Codable {
+    var games: [ChessGame] = []
+    var etags: [String: String] = [:]
+    var archives: [String: [String]] = [:]
+    /// Latest end time seen per username (lowercased), for new-game detection.
+    var lastSeen: [String: Date] = [:]
+
+    init() {}
+
+    /// Missing keys fall back to defaults; a corrupt game is skipped, not fatal.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        games = (try? c.decodeIfPresent([Lossy<ChessGame>].self, forKey: .games))?.compactMap(\.value) ?? []
+        etags = (try? c.decodeIfPresent([String: String].self, forKey: .etags)) ?? [:]
+        archives = (try? c.decodeIfPresent([String: [String]].self, forKey: .archives)) ?? [:]
+        lastSeen = (try? c.decodeIfPresent([String: Date].self, forKey: .lastSeen)) ?? [:]
+    }
+}
+
+/// Decodes an element if it can, else nil, so one bad element doesn't fail the array.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+@MainActor
+final class GamesStore: ObservableObject {
+    struct Banner: Equatable { let gameId: String; let text: String }
+
+    @Published var banner: Banner?
+    @Published private(set) var games: [ChessGame] = []
+    @Published private(set) var isRefreshing = false
+    @Published var lastError: String?
+
+    private var file = GamesFile()
+    private let client = ChessComClient()
+    private let url: URL
+    private var lastFetch: Date?
+    private var lastFetchUser = ""
+    private var saveTask: Task<Void, Never>?
+    private var foregroundTask: Task<Void, Never>?
+    private static let saveQueue = DispatchQueue(label: "games-save", qos: .utility)
+
+    static let maxStoredGames = 150
+    static let throttle: TimeInterval = 60
+
+    init(inMemory: Bool = false) {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        url = dir.appendingPathComponent("games.json")
+        guard !inMemory else { return }
+        guard let data = try? Data(contentsOf: url) else { return }
+        if let f = try? JSONDecoder().decode(GamesFile.self, from: data) {
+            file = f
+            games = f.games
+            client.etags = f.etags
+        } else {
+            // Unreadable: keep a copy instead of silently overwriting it on the next save.
+            try? data.write(to: dir.appendingPathComponent("games.corrupt.json"), options: .atomic)
+        }
+    }
+
+    // MARK: Public
+
+    /// Imports shared items, then refreshes (throttled), one after the other.
+    func onForeground(username: String) {
+        guard foregroundTask == nil else { return }
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        foregroundTask = Task {
+            let items = ShareInbox.pending()
+            if !items.isEmpty { await consumeInbox(items, username: user) }
+            await refreshIfStale(username: user, announce: true)
+            foregroundTask = nil
+        }
+    }
+
+    /// Refreshes unless this user was fetched within the throttle window.
+    func refreshIfStale(username: String, announce: Bool = false) async {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty else { return }
+        if let lastFetch, lastFetchUser == user.lowercased(), Date().timeIntervalSince(lastFetch) < Self.throttle { return }
+        await refresh(username: user, announce: announce)
+    }
+
+    /// Writes synchronously (called when the app goes to the background).
+    func flush() {
+        saveTask?.cancel()
+        saveTask = nil
+        let snapshot = currentFile()
+        let url = url
+        Self.saveQueue.sync { Self.write(snapshot, to: url) }
+    }
+
+    func game(_ id: String) -> ChessGame? { games.first { $0.id == id } }
+
+    /// Games to show for this username: theirs plus anything pasted.
+    func visibleGames(username: String) -> [ChessGame] {
+        let u = username.lowercased()
+        return games.filter { g in
+            g.source == .pasted || u.isEmpty
+                || g.white.username.lowercased() == u || g.black.username.lowercased() == u
+        }
+        .sorted { $0.endTime > $1.endTime }
+    }
+
+    /// Fetches the last two monthly archives. `announce` shows a banner for new games.
+    func refresh(username: String, announce: Bool = false) async {
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !user.isEmpty, !isRefreshing else { return }
+        isRefreshing = true
+        lastFetch = Date()
+        lastFetchUser = user.lowercased()
+        defer { isRefreshing = false }
+        do {
+            let archives = try await archiveList(user: user)
+            for month in archives.suffix(2) {
+                if let list = try await client.games(archive: month) { merge(list, username: user) }
+            }
+            lastError = nil
+            detectNew(username: user, announce: announce)
+        } catch let e as ChessComError {
+            lastError = e.errorDescription
+        } catch {
+            lastError = ChessComError.network.errorDescription
+        }
+        file.etags = client.etags
+        scheduleSave()
+    }
+
+    /// Imports a link or PGN text. Returns the game.
+    @discardableResult
+    func importText(_ raw: String, username: String) async throws -> ChessGame {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw ImportError.invalid }
+
+        // PGN first: it may contain a chess.com link in its headers.
+        if let g = Self.gameFromPGN(text, username: user) {
+            if let existing = game(g.id) { return existing }
+            upsert(g)
+            scheduleSave()
+            return g
+        }
+        guard let id = ChessComLinks.gameId(in: text) else { throw ImportError.invalid }
+        if let existing = game(id) { return existing }
+        guard !user.isEmpty else { throw ImportError.needUsername }
+        do {
+            let archives = try await archiveList(user: user)
+            for month in archives.suffix(3).reversed() {
+                // Ignore ETags here: we need the body even if unchanged.
+                guard let list = try await client.games(archive: month, useETag: false) else { continue }
+                // The ETag was refreshed, so merge now or a later 304 would skip these games.
+                merge(list, username: user)
+                if let hit = list.first(where: { $0.matches(id) }) {
+                    if let existing = game(hit.gameId) { file.etags = client.etags; scheduleSave(); return existing }
+                    guard let g = Self.game(from: hit, username: user) else { throw ImportError.invalid }
+                    upsert(g)
+                    file.etags = client.etags
+                    scheduleSave()
+                    return g
+                }
+            }
+        } catch let e as ChessComError {
+            file.etags = client.etags
+            scheduleSave()
+            throw ImportError.chessCom(e)
+        }
+        // Archives fetched above may have updated ETags and merged games: keep them.
+        file.etags = client.etags
+        scheduleSave()
+        throw ImportError.notFound
+    }
+
+    func setAnalysis(_ a: GameAnalysis?, for id: String) {
+        guard let i = games.firstIndex(where: { $0.id == id }) else { return }
+        games[i].analysis = a
+        scheduleSave()
+    }
+
+    func setUserColor(_ c: PieceColor, for id: String) {
+        guard let i = games.firstIndex(where: { $0.id == id }), games[i].userColor != c else { return }
+        games[i].userColor = c
+        games[i].userColorKnown = true
+        games[i].analysis = nil // key moments depend on the side
+        scheduleSave()
+    }
+
+    func delete(_ id: String) {
+        games.removeAll { $0.id == id }
+        scheduleSave()
+    }
+
+    // MARK: Internals
+
+    private func consumeInbox(_ items: [String], username: String) async {
+        var last: ChessGame?
+        var handled: [String] = []
+        var failure: ImportError?
+        for item in items {
+            do {
+                last = try await importText(item, username: username)
+                handled.append(item)
+            } catch let e as ImportError {
+                failure = e
+                // Keep transient failures in the inbox to retry next time.
+                if !e.isTransient { handled.append(item) }
+            } catch {
+                handled.append(item)
+            }
+        }
+        ShareInbox.remove(handled)
+        if let g = last {
+            banner = Banner(gameId: g.id, text: "Game vs \(g.opponent.username) — Analyze?")
+        } else if let failure {
+            lastError = failure.errorDescription
+        }
+    }
+
+    private func archiveList(user: String) async throws -> [String] {
+        let key = user.lowercased()
+        if let fresh = try await client.archives(user: user) {
+            file.archives[key] = fresh
+            return fresh
+        }
+        if let cached = file.archives[key] { return cached }
+        // Not modified but nothing cached: refetch without the ETag.
+        client.etags[ChessComClient.archivesURL(user)] = nil
+        let fresh = try await client.archives(user: user) ?? []
+        file.archives[key] = fresh
+        return fresh
+    }
+
+    private func merge(_ list: [ChessComGame], username: String) {
+        var changed = false
+        for raw in list {
+            guard let g = Self.game(from: raw, username: username) else { continue }
+            if games.contains(where: { $0.id == g.id }) { continue }
+            games.append(g)
+            changed = true
+        }
+        guard changed else { return }
+        games.sort { $0.endTime > $1.endTime }
+        prune()
+    }
+
+    private func upsert(_ g: ChessGame) {
+        if let i = games.firstIndex(where: { $0.id == g.id }) { games[i] = g } else { games.append(g) }
+        games.sort { $0.endTime > $1.endTime }
+        prune()
+    }
+
+    private func prune() {
+        guard games.count > Self.maxStoredGames else { return }
+        var kept: [ChessGame] = []
+        var plain = 0
+        for g in games {
+            if g.analysis != nil || g.source == .pasted { kept.append(g); continue }
+            plain += 1
+            if plain <= Self.maxStoredGames { kept.append(g) }
+        }
+        games = kept
+    }
+
+    private func detectNew(username: String, announce: Bool) {
+        let key = username.lowercased()
+        let mine = games.filter { $0.source == .chesscom && $0.user.username.lowercased() == key }
+        guard let newest = mine.max(by: { $0.endTime < $1.endTime }) else { return }
+        defer { file.lastSeen[key] = max(newest.endTime, file.lastSeen[key] ?? .distantPast) }
+        // First import: no banner.
+        guard let seen = file.lastSeen[key] else { return }
+        // Don't replace a banner that's already showing (e.g. a shared game).
+        if announce, banner == nil, newest.endTime > seen, newest.analysis == nil {
+            banner = Banner(gameId: newest.id, text: "New game vs \(newest.opponent.username) — Analyze?")
+        }
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            self?.writeNow()
+        }
+    }
+
+    private func currentFile() -> GamesFile {
+        file.games = games
+        file.etags = client.etags
+        return file
+    }
+
+    /// Serial queue: saves land in the order they were made.
+    private func writeNow() {
+        let snapshot = currentFile(), url = url
+        Self.saveQueue.async { Self.write(snapshot, to: url) }
+    }
+
+    nonisolated private static func write(_ f: GamesFile, to url: URL) {
+        if let data = try? JSONEncoder().encode(f) { try? data.write(to: url, options: .atomic) }
+    }
+
+    // MARK: Building games
+
+    nonisolated static func game(from raw: ChessComGame, username: String) -> ChessGame? {
+        guard let pgn = raw.pgn, !pgn.isEmpty else { return nil }
+        let u = username.lowercased()
+        let isBlack = raw.black.username.lowercased() == u
+        let isWhite = raw.white.username.lowercased() == u
+        return ChessGame(
+            id: raw.gameId, url: raw.url, pgn: pgn,
+            endTime: Date(timeIntervalSince1970: TimeInterval(raw.end_time ?? Int(Date().timeIntervalSince1970))),
+            timeClass: raw.time_class ?? "",
+            white: GamePlayer(username: raw.white.username, rating: raw.white.rating, result: raw.white.result ?? ""),
+            black: GamePlayer(username: raw.black.username, rating: raw.black.rating, result: raw.black.result ?? ""),
+            userColor: isBlack ? .black : .white, userColorKnown: isBlack || isWhite,
+            source: .chesscom, analysis: nil)
+    }
+
+    nonisolated static func gameFromPGN(_ text: String, username: String) -> ChessGame? {
+        // Must look like PGN: headers or numbered moves.
+        let looksLikePGN = text.contains("[") || text.range(of: #"(^|\s)1\.\s*\S"#, options: .regularExpression) != nil
+        guard looksLikePGN, let pgn = PGNGame.parse(text), pgn.moves.count >= 2 else { return nil }
+        let h = pgn.headers
+        let whiteName = h["White"].flatMap { $0 == "?" ? nil : $0 } ?? "White"
+        let blackName = h["Black"].flatMap { $0 == "?" ? nil : $0 } ?? "Black"
+        let u = username.lowercased()
+        let isBlack = !u.isEmpty && blackName.lowercased() == u
+        let isWhite = !u.isEmpty && whiteName.lowercased() == u
+        let (wr, br): (String, String) = switch h["Result"] {
+        case "1-0": ("win", "lose")
+        case "0-1": ("lose", "win")
+        case "1/2-1/2": ("draw", "draw")
+        default: ("", "")
+        }
+        let link = h["Link"] ?? h["Site"] ?? ""
+        // Numeric ids match API imports; UUID links don't, so hash those.
+        let linkId = ChessComLinks.gameId(in: link).flatMap { $0.allSatisfy(\.isNumber) ? $0 : nil }
+        let id = linkId ?? "pgn-" + stableHash(pgn.moves.map(\.uci).joined() + whiteName + blackName + (h["Date"] ?? ""))
+        return ChessGame(
+            id: id, url: ChessComLinks.gameId(in: link) != nil ? link : nil, pgn: text,
+            endTime: date(from: h) ?? Date(),
+            timeClass: timeClass(h["TimeControl"]),
+            white: GamePlayer(username: whiteName, rating: h["WhiteElo"].flatMap { Int($0) }, result: wr),
+            black: GamePlayer(username: blackName, rating: h["BlackElo"].flatMap { Int($0) }, result: br),
+            userColor: isBlack ? .black : .white, userColorKnown: isBlack || isWhite,
+            source: .pasted, analysis: nil)
+    }
+
+    nonisolated static func timeClass(_ tc: String?) -> String {
+        guard let tc, !tc.isEmpty, tc != "-", tc != "?" else { return "" }
+        if tc.contains("/") { return "daily" }
+        let parts = tc.split(separator: "+").compactMap { Double($0) }
+        guard let base = parts.first else { return "" }
+        let est = base + 40 * (parts.count > 1 ? parts[1] : 0)
+        if est < 180 { return "bullet" }
+        if est < 600 { return "blitz" }
+        return "rapid"
+    }
+
+    nonisolated static func date(from h: [String: String]) -> Date? {
+        let day = h["UTCDate"] ?? h["EndDate"] ?? h["Date"]
+        guard let day, !day.contains("?") else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "UTC")
+        if let t = h["UTCTime"] ?? h["EndTime"], !t.contains("?") {
+            f.dateFormat = "yyyy.MM.dd HH:mm:ss"
+            if let d = f.date(from: "\(day) \(t.prefix(8))") { return d }
+        }
+        f.dateFormat = "yyyy.MM.dd"
+        return f.date(from: day)
+    }
+
+    /// FNV-1a, stable across launches (unlike `hashValue`).
+    nonisolated static func stableHash(_ s: String) -> String {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in s.utf8 { h ^= UInt64(b); h = h &* 0x100000001b3 }
+        return String(h, radix: 36)
+    }
+}

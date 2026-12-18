@@ -1,0 +1,15 @@
+{
+  "originHash" : "6febd8c6f661cd3533b17a2de188841a4998e115b82925a2526f1e0d8a403809",
+  "pins" : [
+    {
+      "identity" : "chesskit-engine",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/chesskit-studio/chesskit-engine",
+      "state" : {
+        "revision" : "a2b47697e5f90418623a1e06c58fd36cd3289fca",
+        "version" : "0.7.0"
+      }
+    }
+  ],
+  "version" : 3
+}

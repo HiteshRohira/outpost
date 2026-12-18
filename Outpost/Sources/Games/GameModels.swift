@@ -1,0 +1,302 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Games
+
+struct GamePlayer: Codable, Hashable {
+    var username: String
+    var rating: Int?
+    /// chess.com result code ("win", "resigned", "agreed", …) or "" when unknown.
+    var result: String
+}
+
+enum GameResult: String, Codable {
+    case win, loss, draw, unknown
+
+    var letter: String {
+        switch self {
+        case .win: "W"
+        case .loss: "L"
+        case .draw: "D"
+        case .unknown: "–"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .win: Theme.success
+        case .loss: Theme.failure
+        case .draw: Color.secondary
+        case .unknown: Color.secondary.opacity(0.5)
+        }
+    }
+
+    var word: String {
+        switch self {
+        case .win: "Win"
+        case .loss: "Loss"
+        case .draw: "Draw"
+        case .unknown: "Game"
+        }
+    }
+}
+
+struct ChessGame: Codable, Hashable, Identifiable {
+    enum Source: String, Codable { case chesscom, pasted }
+
+    let id: String
+    var url: String?
+    var pgn: String
+    var endTime: Date
+    var timeClass: String
+    var white: GamePlayer
+    var black: GamePlayer
+    var userColor: PieceColor
+    /// False when the user's side was guessed (pasted PGN with unknown names).
+    var userColorKnown: Bool
+    var source: Source
+    var analysis: GameAnalysis?
+
+    var user: GamePlayer { userColor == .white ? white : black }
+    var opponent: GamePlayer { userColor == .white ? black : white }
+
+    var result: GameResult {
+        let me = user.result.lowercased(), them = opponent.result.lowercased()
+        if me == "win" { return .win }
+        if them == "win" { return .loss }
+        if me.isEmpty && them.isEmpty { return .unknown }
+        let draws: Set<String> = ["agreed", "repetition", "stalemate", "insufficient", "50move", "timevsinsufficient", "draw"]
+        if draws.contains(me) || draws.contains(them) { return .draw }
+        return .unknown
+    }
+
+    var timeClassLabel: String {
+        switch timeClass {
+        case "bullet": "Bullet"
+        case "blitz": "Blitz"
+        case "rapid": "Rapid"
+        case "daily": "Daily"
+        case "classical": "Classical"
+        case "": "Imported"
+        default: timeClass.capitalized
+        }
+    }
+
+    var timeClassSymbol: String {
+        switch timeClass {
+        case "bullet": "bolt.fill"
+        case "blitz": "flame.fill"
+        case "rapid": "timer"
+        case "daily": "sun.max.fill"
+        default: "doc.text"
+        }
+    }
+
+    /// Parsed once per call; cheap enough for a review screen, cached by the view.
+    var parsed: PGNGame? { PGNGame.parse(pgn) }
+
+    var userAccuracy: Double? {
+        guard let a = analysis else { return nil }
+        return userColor == .white ? a.whiteAccuracy : a.blackAccuracy
+    }
+}
+
+// MARK: - Analysis
+
+/// Evaluation from White's point of view.
+struct Eval: Codable, Hashable {
+    var cp: Int = 0
+    /// Moves to mate, positive = White mates.
+    var mate: Int?
+    /// Set only for a final checkmate position.
+    var winner: PieceColor?
+
+    static let level = Eval()
+
+    /// White's winning chances, 0…100.
+    var whiteWin: Double {
+        if let winner { return winner == .white ? 100 : 0 }
+        if let mate { return mate > 0 ? 100 : 0 }
+        return WinMath.winPercent(cp: Double(cp))
+    }
+
+    func win(for color: PieceColor) -> Double { color == .white ? whiteWin : 100 - whiteWin }
+
+    /// Mate distance for `color` (positive when `color` mates).
+    func mate(for color: PieceColor) -> Int? {
+        guard let mate else { return nil }
+        return color == .white ? mate : -mate
+    }
+
+    var label: String {
+        if let winner { return winner == .white ? "1-0" : "0-1" }
+        if let mate { return mate > 0 ? "M\(mate)" : "-M\(-mate)" }
+        let v = Double(cp) / 100
+        if abs(v) < 0.05 { return "0.0" }
+        return String(format: "%+.1f", v)
+    }
+}
+
+enum MoveClass: String, Codable {
+    case best, good, inaccuracy, mistake, blunder
+
+    var color: Color {
+        switch self {
+        case .best: Theme.accent
+        case .good: Color.secondary
+        case .inaccuracy: Theme.gold
+        case .mistake: Theme.warning
+        case .blunder: Theme.failure
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .best: "Best"
+        case .good: "Good"
+        case .inaccuracy: "Inaccuracy"
+        case .mistake: "Mistake"
+        case .blunder: "Blunder"
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .inaccuracy: "?!"
+        case .mistake: "?"
+        case .blunder: "??"
+        default: nil
+        }
+    }
+
+    var isError: Bool { self == .mistake || self == .blunder }
+}
+
+enum Motif: String, Codable {
+    case mateIn1, mateIn2, mate, hangingPiece, fork, discoveredAttack, generic
+
+    /// Lichess theme that maps to a curriculum unit.
+    var theme: String? {
+        switch self {
+        case .mateIn1: "mateIn1"
+        case .mateIn2, .mate: "mateIn2"
+        case .hangingPiece: "hangingPiece"
+        case .fork: "fork"
+        case .discoveredAttack: "discoveredAttack"
+        case .generic: nil
+        }
+    }
+
+    var unit: Unit? { theme.flatMap { Curriculum.unit(forTheme: $0) } }
+
+    var label: String {
+        switch self {
+        case .mateIn1: "Mate in 1"
+        case .mateIn2: "Mate in 2"
+        case .mate: "Forced mate"
+        case .hangingPiece: "Free piece"
+        case .fork: "Fork"
+        case .discoveredAttack: "Discovered attack"
+        case .generic: "Better move"
+        }
+    }
+}
+
+struct KeyMoment: Codable, Hashable, Identifiable {
+    var id: Int { ply }
+    /// Index of the user's move; `positions[ply]` is the position before it.
+    let ply: Int
+    let played: String
+    let best: String
+    /// Engine line from the position before the user's move, starting with `best`.
+    let line: [String]
+    let kind: MoveClass
+    let motif: Motif
+    let why: String
+    let refutation: String?
+    var alternatives: [String]
+}
+
+struct GameAnalysis: Codable, Hashable {
+    static let currentVersion = 1
+
+    var version = GameAnalysis.currentVersion
+    var depth: Int
+    /// One per position (moves.count + 1), White's view.
+    var evals: [Eval]
+    /// Engine best move per position (nil at game end).
+    var best: [String?]
+    /// One per move.
+    var classes: [MoveClass]
+    var accuracies: [Double]
+    var whiteAccuracy: Double
+    var blackAccuracy: Double
+    var keyMoments: [KeyMoment]
+}
+
+// MARK: - Tolerant decoding (old or partly corrupt files keep working)
+
+extension GamePlayer {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        username = (try? c.decode(String.self, forKey: .username)) ?? "?"
+        rating = try? c.decodeIfPresent(Int.self, forKey: .rating)
+        result = (try? c.decode(String.self, forKey: .result)) ?? ""
+    }
+}
+
+extension ChessGame {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        pgn = try c.decode(String.self, forKey: .pgn)
+        url = try? c.decodeIfPresent(String.self, forKey: .url)
+        endTime = (try? c.decode(Date.self, forKey: .endTime)) ?? .distantPast
+        timeClass = (try? c.decode(String.self, forKey: .timeClass)) ?? ""
+        white = (try? c.decode(GamePlayer.self, forKey: .white)) ?? GamePlayer(username: "White", rating: nil, result: "")
+        black = (try? c.decode(GamePlayer.self, forKey: .black)) ?? GamePlayer(username: "Black", rating: nil, result: "")
+        userColor = (try? c.decode(PieceColor.self, forKey: .userColor)) ?? .white
+        userColorKnown = (try? c.decode(Bool.self, forKey: .userColorKnown)) ?? false
+        source = (try? c.decode(Source.self, forKey: .source)) ?? .pasted
+        // A bad cached analysis just means analyzing again.
+        analysis = try? c.decodeIfPresent(GameAnalysis.self, forKey: .analysis)
+    }
+}
+
+extension KeyMoment {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ply = try c.decode(Int.self, forKey: .ply)
+        played = try c.decode(String.self, forKey: .played)
+        best = try c.decode(String.self, forKey: .best)
+        line = (try? c.decode([String].self, forKey: .line)) ?? [best]
+        kind = (try? c.decode(MoveClass.self, forKey: .kind)) ?? .mistake
+        motif = (try? c.decode(Motif.self, forKey: .motif)) ?? .generic
+        why = (try? c.decode(String.self, forKey: .why)) ?? ""
+        refutation = try? c.decodeIfPresent(String.self, forKey: .refutation)
+        alternatives = (try? c.decode([String].self, forKey: .alternatives)) ?? []
+    }
+}
+
+extension GameAnalysis {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = (try? c.decode(Int.self, forKey: .version)) ?? 0
+        depth = (try? c.decode(Int.self, forKey: .depth)) ?? 0
+        evals = try c.decode([Eval].self, forKey: .evals)
+        best = (try? c.decode([String?].self, forKey: .best)) ?? []
+        classes = (try? c.decode([MoveClass].self, forKey: .classes)) ?? []
+        accuracies = (try? c.decode([Double].self, forKey: .accuracies)) ?? []
+        whiteAccuracy = (try? c.decode(Double.self, forKey: .whiteAccuracy)) ?? 0
+        blackAccuracy = (try? c.decode(Double.self, forKey: .blackAccuracy)) ?? 0
+        keyMoments = (try? c.decode([Lossy<KeyMoment>].self, forKey: .keyMoments))?.compactMap(\.value) ?? []
+    }
+
+    /// True when this cached analysis matches the game's moves.
+    func fits(moves: [Move]) -> Bool {
+        guard version == GameAnalysis.currentVersion,
+              evals.count == moves.count + 1, best.count == moves.count + 1,
+              classes.count == moves.count else { return false }
+        return keyMoments.allSatisfy { $0.ply >= 0 && $0.ply < moves.count && moves[$0.ply].uci == $0.played }
+    }
+}

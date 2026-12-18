@@ -1,0 +1,329 @@
+import SwiftUI
+
+enum LearnFlow: Identifiable {
+    case lesson(Unit)
+    case practice(Unit)
+    case testOut(Unit)
+
+    var id: String {
+        switch self {
+        case .lesson(let u): "lesson-\(u.id)"
+        case .practice(let u): "practice-\(u.id)"
+        case .testOut(let u): "test-\(u.id)"
+        }
+    }
+}
+
+struct LearnView: View {
+    @EnvironmentObject private var store: Store
+    @State private var path = NavigationPath()
+    @State private var flow: LearnFlow?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if let next = store.nextUnit {
+                            NextUpCard(unit: next) { flow = primaryFlow(for: next) }
+                                .padding(.horizontal, 16)
+                        }
+                        ForEach(Curriculum.stages) { stage in
+                            StageSection(stage: stage)
+                                .padding(.horizontal, 16)
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+                .onAppear {
+                    if let n = store.nextUnit, Curriculum.index(of: n.id) ?? 0 > 4 {
+                        proxy.scrollTo(n.id, anchor: .center)
+                    }
+                }
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Learn")
+            .navigationDestination(for: String.self) { id in
+                if let u = Curriculum.unit(id) {
+                    UnitDetailView(unit: u) { flow = $0 }
+                }
+            }
+        }
+        .fullScreenCover(item: $flow) { f in
+            flowView(f)
+                .environmentObject(store)
+        }
+    }
+
+    func primaryFlow(for unit: Unit) -> LearnFlow {
+        let up = store.progress(unit)
+        if !up.lessonDone { return .lesson(unit) }
+        return .practice(unit)
+    }
+
+    @ViewBuilder private func flowView(_ f: LearnFlow) -> some View {
+        switch f {
+        case .lesson(let u):
+            if u.isRulesUnit {
+                RulesLessonView(unit: u) { flow = nil }
+            } else {
+                LessonFlowView(unit: u) { startPractice in
+                    if startPractice {
+                        flow = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { flow = .practice(u) }
+                    } else { flow = nil }
+                }
+            }
+        case .practice(let u):
+            PuzzleSessionView(source: .practice(u, count: 10)) { flow = nil }
+        case .testOut(let u):
+            PuzzleSessionView(source: .testOut(u)) { flow = nil }
+        }
+    }
+}
+
+struct NextUpCard: View {
+    let unit: Unit
+    var action: () -> Void
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        let up = store.progress(unit)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                UnitIcon(unit: unit, state: .next, size: 54)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(up.weakSpot ? "FIX A WEAK SPOT" : "UP NEXT")
+                        .font(.caption.weight(.bold)).tracking(0.6)
+                        .foregroundStyle(up.weakSpot ? Theme.warning : Theme.accent)
+                    Text(unit.title).font(.title3.bold())
+                    if unit.isRulesUnit {
+                        Text(unit.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        LevelDots(level: up.level)
+                    }
+                }
+                Spacer()
+            }
+            Button(action: action) {
+                Text(ctaTitle(up))
+            }
+            .buttonStyle(PrimaryButtonStyle())
+        }
+        .card()
+    }
+
+    private func ctaTitle(_ up: UnitProgress) -> String {
+        if !up.lessonDone { return up.level == 0 ? "Start lesson" : "Continue lesson" }
+        return "Continue practice"
+    }
+}
+
+struct StageSection: View {
+    let stage: Stage
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        let units = Curriculum.units.filter { $0.stage == stage.id }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(stage.title).font(.headline)
+                Text(stage.subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 10)
+            .padding(.leading, 4)
+            VStack(spacing: 0) {
+                ForEach(Array(units.enumerated()), id: \.element.id) { i, unit in
+                    NavigationLink(value: unit.id) {
+                        PathNode(unit: unit, isFirst: i == 0, isLast: i == units.count - 1)
+                    }
+                    .buttonStyle(PressableStyle())
+                    .id(unit.id)
+                }
+            }
+            .padding(.vertical, 6)
+            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        }
+    }
+}
+
+struct PathNode: View {
+    let unit: Unit
+    let isFirst: Bool
+    let isLast: Bool
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        let state = store.unitState(unit)
+        let up = store.progress(unit)
+        HStack(spacing: 14) {
+            ZStack {
+                VStack(spacing: 0) {
+                    Rectangle().fill(isFirst ? .clear : lineColor(state)).frame(width: 3)
+                    Rectangle().fill(isLast ? .clear : lineColor(state)).frame(width: 3)
+                }
+                UnitIcon(unit: unit, state: state, size: 44, level: up.level)
+            }
+            .frame(width: 52)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(unit.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(state == .locked ? .secondary : .primary)
+                HStack(spacing: 8) {
+                    if unit.isRulesUnit {
+                        Text(up.level >= 3 ? "Done" : unit.subtitle).font(.caption).foregroundStyle(.secondary)
+                    } else if state == .locked {
+                        Text(unit.subtitle).font(.caption).foregroundStyle(.tertiary)
+                    } else {
+                        LevelDots(level: up.level, size: 6)
+                        if up.weakSpot {
+                            Text("Weak spot").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+                        } else if Mastery.isCheckDue(up, now: Date()) {
+                            Text("Check-up due").font(.caption2.weight(.bold)).foregroundStyle(Theme.hint)
+                        }
+                    }
+                }
+            }
+            Spacer()
+            if state == .next {
+                Text("Next").font(.caption.bold()).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Theme.accent, in: Capsule())
+            } else {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 66)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func lineColor(_ s: UnitState) -> Color {
+        s == .locked ? Color(.tertiarySystemFill) : Theme.accent.opacity(0.35)
+    }
+}
+
+// MARK: - Unit page
+
+struct UnitDetailView: View {
+    let unit: Unit
+    var start: (LearnFlow) -> Void
+    @EnvironmentObject private var store: Store
+    @State private var showStats = false
+
+    var body: some View {
+        let up = store.progress(unit)
+        let state = store.unitState(unit)
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 10) {
+                    UnitIcon(unit: unit, state: state == .locked ? .locked : .next, size: 76, level: up.level)
+                        .padding(.top, 8)
+                    Text(unit.title).font(.system(.title, design: .rounded).bold())
+                    Text(unit.subtitle).foregroundStyle(.secondary)
+                }
+
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "lightbulb.fill").foregroundStyle(Theme.gold).font(.title3)
+                    Text(unit.keyIdea).font(.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .card()
+
+                if !unit.isRulesUnit {
+                    levelCard(up)
+                }
+
+                VStack(spacing: 10) {
+                    if state == .locked {
+                        if let i = Curriculum.index(of: unit.id), i > 0 {
+                            Label("Unlocks after \(Curriculum.units[i - 1].title)", systemImage: "lock")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .padding(.bottom, 4)
+                        }
+                        if !unit.isRulesUnit {
+                            Button("Test out") { start(.testOut(unit)) }.buttonStyle(PrimaryButtonStyle())
+                            Text("Solve 3 puzzles cleanly to skip ahead.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Button(primaryTitle(up)) { start(primaryFlow(up)) }
+                            .buttonStyle(PrimaryButtonStyle())
+                        if !unit.isRulesUnit, up.level < 3 {
+                            Button("Test out") { start(.testOut(unit)) }.buttonStyle(SecondaryButtonStyle())
+                        }
+                        if up.lessonDone {
+                            Button("Replay lesson") { start(.lesson(unit)) }
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.top, 4)
+                        }
+                    }
+                }
+
+                if !unit.isRulesUnit, up.attempts > 0 {
+                    DisclosureGroup(isExpanded: $showStats) {
+                        VStack(spacing: 8) {
+                            statLine("Unit rating", "\(Int(up.rating.rounded()))")
+                            statLine("Puzzles tried", "\(up.attempts)")
+                            statLine("Clean, last 10", "\(up.recentCleanCount)/\(min(10, up.recent.count))")
+                            statLine("Puzzles in this unit", "\(PuzzleBank.shared.puzzles(for: unit).count)")
+                        }
+                        .padding(.top, 8)
+                    } label: {
+                        Text("Stats").font(.subheadline.weight(.semibold))
+                    }
+                    .card()
+                }
+            }
+            .padding(16)
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func statLine(_ k: String, _ v: String) -> some View {
+        HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).monospacedDigit() }.font(.subheadline)
+    }
+
+    private func levelCard(_ up: UnitProgress) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                LevelDots(level: up.level, size: 10)
+                Text(Curriculum.levelNames[up.level]).font(.headline)
+                Spacer()
+                if up.weakSpot { Chip(text: "Weak spot", color: Theme.warning) }
+            }
+            Text(nextStepHint(up)).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+
+    private func nextStepHint(_ up: UnitProgress) -> String {
+        if up.weakSpot { return "This slipped. A few easier puzzles will rebuild it." }
+        switch up.level {
+        case 0: return "Start with a short lesson."
+        case 1: return "Solve 3 puzzles on your own to reach Practising."
+        case 2: return "Get 8 of 10 clean to reach Solid and unlock the next unit."
+        case 3:
+            if Mastery.isCheckDue(up, now: Date()) { return "A surprise check-up is waiting in your Daily mix." }
+            return "A surprise check-up will show up in your Daily mix tomorrow."
+        case 4: return "One more check-up in a few days, on harder puzzles."
+        default: return Curriculum.levelDescriptions[up.level]
+        }
+    }
+
+    private func primaryTitle(_ up: UnitProgress) -> String {
+        if unit.isRulesUnit { return up.lessonDone ? "Replay drills" : "Start lesson" }
+        if !up.lessonDone { return "Start lesson" }
+        if up.level >= 3 && !up.weakSpot { return "Review" }
+        return "Continue practice"
+    }
+
+    private func primaryFlow(_ up: UnitProgress) -> LearnFlow {
+        if unit.isRulesUnit || !up.lessonDone { return .lesson(unit) }
+        return .practice(unit)
+    }
+}

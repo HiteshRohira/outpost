@@ -1,0 +1,3 @@
+// Optional local signing override (gitignored).
+// Create LocalSigning.xcconfig with `DEVELOPMENT_TEAM = YOUR_TEAM_ID` for device builds.
+#include? "LocalSigning.xcconfig"

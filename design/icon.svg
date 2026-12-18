@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Variant 2: The Move</title>
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27492D"/>
+      <stop offset="1" stop-color="#142E1A"/>
+    </linearGradient>
+    <!-- the board dissolves toward the edges: implied, never drawn in full -->
+    <radialGradient id="fade" cx="512" cy="512" r="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="boardFade" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="url(#fade)"/>
+    </mask>
+  </defs>
+
+  <!-- full-bleed field -->
+  <rect width="1024" height="1024" fill="url(#field)"/>
+
+  <!-- tonal checker: 5 rows x 204.8px fill the height exactly; light squares where (col+row) is even -->
+  <g fill="#FFFFFF" fill-opacity="0.085" mask="url(#boardFade)">
+    <rect x="102.4" y="0" width="204.8" height="204.8"/>
+    <rect x="512" y="0" width="204.8" height="204.8"/>
+    <rect x="921.6" y="0" width="204.8" height="204.8"/>
+    <rect x="-102.4" y="204.8" width="204.8" height="204.8"/>
+    <rect x="307.2" y="204.8" width="204.8" height="204.8"/>
+    <rect x="716.8" y="204.8" width="204.8" height="204.8"/>
+    <rect x="102.4" y="409.6" width="204.8" height="204.8"/>
+    <rect x="512" y="409.6" width="204.8" height="204.8"/>
+    <rect x="921.6" y="409.6" width="204.8" height="204.8"/>
+    <rect x="-102.4" y="614.4" width="204.8" height="204.8"/>
+    <rect x="307.2" y="614.4" width="204.8" height="204.8"/>
+    <rect x="716.8" y="614.4" width="204.8" height="204.8"/>
+    <rect x="102.4" y="819.2" width="204.8" height="204.8"/>
+    <rect x="512" y="819.2" width="204.8" height="204.8"/>
+    <rect x="921.6" y="819.2" width="204.8" height="204.8"/>
+  </g>
+
+  <!-- the move: from-square (light) and to-square (dark), one across and two up -->
+  <rect x="307.2" y="614.4" width="204.8" height="204.8" fill="#F1E8D6"/>
+  <rect x="512" y="204.8" width="204.8" height="204.8" fill="#E8B840"/>
+</svg>
