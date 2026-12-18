@@ -1,0 +1,150 @@
+{
+  "model_variant": "rapid",
+  "mlpackage": "Maia2Rapid.mlpackage",
+  "source_checkpoint_filename": "rapid_model.pt",
+  "source_checkpoint_sha256": "65aae8465eed5e65df66a24ea7370715579f9e5435098d06fe18bdb1e267e997",
+  "inference_parameters": 21225961,
+  "compute_precision": "float16",
+  "minimum_deployment_target": "iOS17",
+  "num_moves": 1880,
+  "board_planes": [
+    "mover_pawn",
+    "mover_knight",
+    "mover_bishop",
+    "mover_rook",
+    "mover_queen",
+    "mover_king",
+    "enemy_pawn",
+    "enemy_knight",
+    "enemy_bishop",
+    "enemy_rook",
+    "enemy_queen",
+    "enemy_king",
+    "turn_is_white_constant_1",
+    "mover_kingside_castle",
+    "mover_queenside_castle",
+    "enemy_kingside_castle",
+    "enemy_queenside_castle",
+    "en_passant_target"
+  ],
+  "inputs": {
+    "board": {
+      "shape": [
+        1,
+        18,
+        8,
+        8
+      ],
+      "dtype": "float32"
+    },
+    "elo_self": {
+      "shape": [
+        1
+      ],
+      "dtype": "int32"
+    },
+    "elo_oppo": {
+      "shape": [
+        1
+      ],
+      "dtype": "int32"
+    }
+  },
+  "outputs": {
+    "policy_logits": {
+      "shape": [
+        1,
+        1880
+      ],
+      "dtype": "float32"
+    },
+    "value_logit": {
+      "shape": [
+        1
+      ],
+      "dtype": "float32"
+    }
+  },
+  "elo_mapping": {
+    "start": 1100,
+    "end": 2000,
+    "interval": 100,
+    "num_buckets": 11,
+    "buckets": [
+      {
+        "index": 0,
+        "label": "<1100",
+        "min_elo": null,
+        "max_elo": 1099
+      },
+      {
+        "index": 1,
+        "label": "1100-1199",
+        "min_elo": 1100,
+        "max_elo": 1199
+      },
+      {
+        "index": 2,
+        "label": "1200-1299",
+        "min_elo": 1200,
+        "max_elo": 1299
+      },
+      {
+        "index": 3,
+        "label": "1300-1399",
+        "min_elo": 1300,
+        "max_elo": 1399
+      },
+      {
+        "index": 4,
+        "label": "1400-1499",
+        "min_elo": 1400,
+        "max_elo": 1499
+      },
+      {
+        "index": 5,
+        "label": "1500-1599",
+        "min_elo": 1500,
+        "max_elo": 1599
+      },
+      {
+        "index": 6,
+        "label": "1600-1699",
+        "min_elo": 1600,
+        "max_elo": 1699
+      },
+      {
+        "index": 7,
+        "label": "1700-1799",
+        "min_elo": 1700,
+        "max_elo": 1799
+      },
+      {
+        "index": 8,
+        "label": "1800-1899",
+        "min_elo": 1800,
+        "max_elo": 1899
+      },
+      {
+        "index": 9,
+        "label": "1900-1999",
+        "min_elo": 1900,
+        "max_elo": 1999
+      },
+      {
+        "index": 10,
+        "label": ">=2000",
+        "min_elo": 2000,
+        "max_elo": null
+      }
+    ]
+  },
+  "value_postprocessing": {
+    "active_player_win_prob": "clamp(value_logit / 2.0 + 0.5, 0.0, 1.0)",
+    "white_win_prob_when_black_to_move": "1.0 - active_player_win_prob"
+  },
+  "black_to_move_mirroring": {
+    "board": "Flip vertically (rank r -> 7 - r, same file), swap White/Black pieces, swap White/Black castling rights (preserving kingside/queenside), flip en passant square vertically, and set active turn plane (channel 12) to 1.0.",
+    "moves": "Mirror legal UCI moves vertically (rank digit d -> 9 - d, keeping files and promotion suffix) for masking, then mirror selected UCI move back vertically."
+  }
+}

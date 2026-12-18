@@ -6,12 +6,14 @@ struct ParsedGame {
     let moves: [Move]
     let positions: [Position]
     let sans: [String]
+    let opening: OpeningMatch?
 
     init?(_ game: ChessGame) {
         guard let pgn = game.parsed, !pgn.moves.isEmpty else { return nil }
         moves = pgn.moves
         positions = pgn.positions
         sans = zip(pgn.positions, pgn.moves).map { $0.san($1) }
+        opening = OpeningBook.detect(pgn: pgn)
     }
 
     func moveLabel(_ i: Int) -> String {
@@ -96,6 +98,7 @@ struct GameReviewView: View {
 
             if let a = analysis {
                 accuracyRow(game: game, analysis: a)
+                reviewMetaBar(parsed: parsed, analysis: a)
                 EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
                     .card()
                 keyMoments(game: game, parsed: parsed, analysis: a, proxy: proxy)
@@ -170,9 +173,15 @@ struct GameReviewView: View {
         default:
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Analyzing", systemImage: "cpu")
+                    Label("Analyzing · Depth \(analyzer.activeLevel.depth)", systemImage: "cpu")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
+                    if let rem = analyzer.estimatedRemainingSeconds {
+                        Text(AnalysisLevel.formatRemaining(rem))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .contentTransition(.numericText())
+                    }
                     Text("\(Int(analyzer.progress * 100))%")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -183,6 +192,43 @@ struct GameReviewView: View {
             .card()
             .transition(.opacity)
         }
+    }
+
+    @ViewBuilder
+    private func reviewMetaBar(parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
+        let targetLevel = store.state.settings.analysisLevel
+        let canUpgrade = targetLevel.depth > a.depth
+        HStack(spacing: 8) {
+            if let opening = parsed.opening {
+                Label(opening.name, systemImage: "book")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if a.depth > 0 {
+                Text("Depth \(a.depth)")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+            if canUpgrade {
+                Button {
+                    Haptics.tap()
+                    games.setAnalysis(nil, for: gameId)
+                } label: {
+                    Label("Re-analyze at Depth \(targetLevel.depth)", systemImage: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.mini)
+                .tint(Theme.accent)
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     private func accuracyRow(game: ChessGame, analysis a: GameAnalysis) -> some View {
@@ -320,7 +366,9 @@ struct GameReviewView: View {
     private func analyzeIfNeeded() async {
         if parsed == nil { setUp() }
         guard let g = game, parsed != nil, analysis == nil else { return }
-        if let a = await analyzer.run(game: g) {
+        let level = store.state.settings.analysisLevel
+        let bench = store.state.settings.benchmarkMsPerMove
+        if let a = await analyzer.run(game: g, level: level, benchmarkMsPerMove: bench) {
             games.setAnalysis(a, for: gameId)
             Haptics.success()
             decorate()

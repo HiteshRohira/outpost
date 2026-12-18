@@ -169,6 +169,41 @@ actor StockfishService {
         if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
 
+    /// Benchmarks Stockfish at depth 12 on 3 representative middlegame positions (excluding engine startup)
+    /// and returns the average milliseconds per move on this device, or nil if cancelled/unavailable.
+    func benchmark() async -> Double? {
+        guard await start() else { return nil }
+        let fens = [
+            // Italian / Giuoco Piano middlegame
+            "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+            // Sicilian Najdorf middlegame
+            "r2q1rk1/1p1bbppp/p1np1n2/4p3/4P3/1NN1BP2/PPPQ2PP/2KR1B1R w - - 0 11",
+            // Queen's Gambit Declined middlegame
+            "r2q1rk1/pp1nbppp/2p1pn2/3p4/2PP4/2N1PN2/PP2BPPP/R1BQ1RK1 w - - 2 9",
+        ]
+        let positions = fens.compactMap(Position.init(fen:))
+        guard !positions.isEmpty else { return nil }
+
+        // Quick warm-up so thread pool & NNUE caches are hot before timing.
+        _ = await analyse(positions[0], depth: 6, multipv: 1, maxMillis: 1000)
+        if Task.isCancelled { return nil }
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        var completed = 0
+        for pos in positions {
+            if Task.isCancelled { return nil }
+            let lines = await analyse(pos, depth: 12, multipv: 1, maxMillis: AnalysisLevel.balanced.maxMillisPerMove)
+            if Task.isCancelled || lines.isEmpty { return nil }
+            completed += 1
+        }
+        guard completed > 0 else { return nil }
+        let elapsed = start.duration(to: clock.now)
+        let totalMs = Double(elapsed.components.seconds) * 1000.0
+            + Double(elapsed.components.attoseconds) / 1e15
+        return max(15.0, totalMs / Double(completed))
+    }
+
     /// Searches `position` to `depth` (or `maxMillis`, whichever comes first). Returns lines sorted
     /// by multipv (best first), or an empty array when cancelled or the engine is unavailable.
     func analyse(_ position: Position, depth: Int, multipv: Int = 1, maxMillis: Int = 1500) async -> [EngineLine] {

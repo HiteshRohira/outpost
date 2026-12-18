@@ -7,6 +7,8 @@ final class GameAnalyzer: ObservableObject {
 
     @Published private(set) var progress: Double = 0
     @Published private(set) var phase: Phase = .idle
+    @Published private(set) var estimatedRemainingSeconds: Double?
+    @Published private(set) var activeLevel: AnalysisLevel = .balanced
 
     nonisolated static let depth = 12
     nonisolated static let maxKeyMoments = 5
@@ -15,16 +17,33 @@ final class GameAnalyzer: ObservableObject {
     /// Bumped per run, so a cancelled run that unwinds late can't overwrite a newer run's state.
     private var runId = 0
 
-    func run(game: ChessGame) async -> GameAnalysis? {
+    func run(game: ChessGame, level: AnalysisLevel = .balanced, benchmarkMsPerMove: Double? = nil) async -> GameAnalysis? {
         runId += 1
         let myRun = runId
         guard let pgn = game.parsed, !pgn.moves.isEmpty else { phase = .failed; return nil }
+        activeLevel = level
         phase = .running
         progress = 0
-        let result = await Self.analyze(moves: pgn.moves, positions: pgn.positions, userColor: game.userColor) { [weak self] p in
-            if self?.runId == myRun { self?.progress = p }
+        let initialEstimate = level.estimatedSeconds(plies: pgn.moves.count, benchmarkMsPerMove: benchmarkMsPerMove)
+        estimatedRemainingSeconds = initialEstimate
+        let startedAt = ContinuousClock.now
+
+        let result = await Self.analyze(moves: pgn.moves, positions: pgn.positions, userColor: game.userColor, level: level) { [weak self] p in
+            guard let self, self.runId == myRun else { return }
+            self.progress = p
+            let elapsed = startedAt.duration(to: .now)
+            let elapsedSec = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+            if p >= 0.06, elapsedSec >= 0.5 {
+                let measuredRem = elapsedSec * max(0, 1.0 - p) / p
+                let priorRem = initialEstimate * max(0, 1.0 - p)
+                let weight = min(1.0, p / 0.25)
+                self.estimatedRemainingSeconds = weight * measuredRem + (1.0 - weight) * priorRem
+            } else {
+                self.estimatedRemainingSeconds = initialEstimate * max(0, 1.0 - p)
+            }
         }
         guard myRun == runId else { return nil }
+        estimatedRemainingSeconds = nil
         if Task.isCancelled { phase = .idle; return nil }
         phase = result == nil ? .failed : .done
         return result
@@ -50,7 +69,15 @@ final class GameAnalyzer: ObservableObject {
     }
 
     static func analyze(moves: [Move], positions: [Position], userColor: PieceColor,
+                        level: AnalysisLevel = .balanced,
+                        progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
+        await analyze(moves: moves, positions: positions, userColor: userColor,
+                      depth: level.depth, maxMillis: level.maxMillisPerMove, progress: progress)
+    }
+
+    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor,
                         depth: Int = GameAnalyzer.depth,
+                        maxMillis: Int = AnalysisLevel.balanced.maxMillisPerMove,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
         let engine = StockfishService.shared
         let n = positions.count
@@ -69,8 +96,8 @@ final class GameAnalyzer: ObservableObject {
             } else if pos.legalMoves.isEmpty || pos.hasInsufficientMaterial {
                 evals[i] = .level
             } else {
-                var res = await engine.analyse(pos, depth: depth)
-                if res.isEmpty, !Task.isCancelled { res = await engine.analyse(pos, depth: depth) }
+                var res = await engine.analyse(pos, depth: depth, maxMillis: maxMillis)
+                if res.isEmpty, !Task.isCancelled { res = await engine.analyse(pos, depth: depth, maxMillis: maxMillis) }
                 if let top = res.first {
                     evals[i] = top.eval
                     best[i] = top.move
@@ -97,6 +124,7 @@ final class GameAnalyzer: ObservableObject {
         }
         let picked = candidates.sorted { $0.drop > $1.drop }.prefix(maxKeyMoments).map(\.ply).sorted()
 
+        let multipvMillis = min(12_000, Int(Double(maxMillis) * 1.4))
         var moments: [KeyMoment] = []
         for (k, ply) in picked.enumerated() {
             if Task.isCancelled { return nil }
@@ -104,7 +132,7 @@ final class GameAnalyzer: ObservableObject {
             guard let bestUCI = best[ply], let bestMove = Move(uci: bestUCI) else { continue }
             let mover = pos.turn
             // Other first moves within ~50 cp are also accepted in the puzzle.
-            let multi = await engine.analyse(pos, depth: depth, multipv: 3)
+            let multi = await engine.analyse(pos, depth: depth, multipv: 3, maxMillis: multipvMillis)
             if Task.isCancelled { return nil }
             let alts = alternatives(in: multi, position: pos, best: bestUCI, played: moves[ply].uci,
                                     bestEval: multi.first?.eval ?? evals[ply])

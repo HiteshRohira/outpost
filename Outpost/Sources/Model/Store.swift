@@ -361,8 +361,8 @@ final class Store: ObservableObject {
         let before = unit.map { progress($0) }
         out.levelBefore = before?.level ?? 0
 
-        // Ratings (not for personal puzzles, whose rating is a guess).
-        if context != .personal {
+        // Ratings (not for personal or opening practice puzzles, whose rating is a guess).
+        if !context.isFromUserGame {
             let k = Elo.kFactor(attempts: state.ratingAttempts, high: 48, low: 16, decay: 1)
             let old = state.rating
             state.rating = max(100, Elo.updated(old, puzzle: Double(puzzle.rating), score: score.rawValue, k: k))
@@ -420,8 +420,8 @@ final class Store: ObservableObject {
             } else if score != .clean {
                 scheduleReview(puzzle.id, at: t)
             }
-        case .testOut:
-            break // a probe, not practice: test-out alone decides what it unlocks
+        case .testOut, .openingPractice:
+            break // probe or ephemeral opening rehearsal: don't schedule in spaced review
         default:
             if score != .clean { scheduleReview(puzzle.id, at: t) }
         }
@@ -482,6 +482,14 @@ final class Store: ObservableObject {
     func setHaptics(_ on: Bool) {
         state.settings.haptics = on
         Haptics.enabled = on
+    }
+
+    func setAnalysisLevel(_ level: AnalysisLevel) {
+        state.settings.analysisLevel = level
+    }
+
+    func setBenchmarkMsPerMove(_ ms: Double) {
+        state.settings.benchmarkMsPerMove = ms
     }
 
     func difficulty(of puzzle: Puzzle, context: PuzzleContext) -> Difficulty {

@@ -63,6 +63,17 @@ struct YouView: View {
                     } label: {
                         AppearanceRowLabel()
                     }
+                    NavigationLink {
+                        AnalysisSettingsView()
+                    } label: {
+                        HStack {
+                            Text("Analysis")
+                            Spacer()
+                            Text("\(store.state.settings.analysisLevel.title) · Depth \(store.state.settings.analysisLevel.depth)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle("Board coordinates", isOn: Binding(get: { store.state.settings.showCoordinates },
                                                               set: { store.state.settings.showCoordinates = $0 }))
                     Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
@@ -72,7 +83,7 @@ struct YouView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Outpost \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                        Text("Puzzles from the Lichess database (CC0). Analysis by Stockfish (GPL).")
+                        Text("Puzzles from the Lichess database (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)

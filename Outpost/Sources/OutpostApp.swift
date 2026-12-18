@@ -43,6 +43,8 @@ enum AppTab: Hashable { case learn, train, games, you }
 final class Router: ObservableObject {
     @Published var tab: AppTab = .learn
     @Published var openGameId: String?
+    /// Set to push Coach Insights onto the Games stack (e.g. from Train).
+    @Published var openCoachInsights = false
 }
 
 struct RootView: View {

@@ -87,11 +87,23 @@ struct Lossy<T: Decodable>: Decodable {
 @MainActor
 final class GamesStore: ObservableObject {
     struct Banner: Equatable { let gameId: String; let text: String }
+    struct BatchProgress: Equatable {
+        let currentIndex: Int
+        let totalCount: Int
+        let currentOpponent: String
+        let gameProgress: Double
+        let estimatedRemainingSeconds: Double?
+
+        var overallProgress: Double {
+            (Double(max(0, currentIndex - 1)) + gameProgress) / Double(max(1, totalCount))
+        }
+    }
 
     @Published var banner: Banner?
     @Published private(set) var games: [ChessGame] = []
     @Published private(set) var isRefreshing = false
     @Published var lastError: String?
+    @Published private(set) var batchProgress: BatchProgress?
 
     private var file = GamesFile()
     private let client = ChessComClient()
@@ -100,6 +112,9 @@ final class GamesStore: ObservableObject {
     private var lastFetchUser = ""
     private var saveTask: Task<Void, Never>?
     private var foregroundTask: Task<Void, Never>?
+    private var batchTask: Task<Void, Never>?
+    /// Bumped per batch, so a cancelled batch that unwinds late can't clear a newer batch's state.
+    private var batchRunId = 0
     private static let saveQueue = DispatchQueue(label: "games-save", qos: .utility)
 
     static let maxStoredGames = 150
@@ -154,11 +169,17 @@ final class GamesStore: ObservableObject {
 
     func game(_ id: String) -> ChessGame? { games.first { $0.id == id } }
 
-    /// Games to show for this username: theirs plus anything pasted.
+    /// Saves a game played inside the app (sparring) so it can be reviewed like any other.
+    func addLocalGame(_ g: ChessGame) {
+        upsert(g)
+        scheduleSave()
+    }
+
+    /// Games to show for this username: theirs plus anything pasted or played here.
     func visibleGames(username: String) -> [ChessGame] {
         let u = username.lowercased()
         return games.filter { g in
-            g.source == .pasted || u.isEmpty
+            g.source != .chesscom || u.isEmpty
                 || g.white.username.lowercased() == u || g.black.username.lowercased() == u
         }
         .sorted { $0.endTime > $1.endTime }
@@ -251,6 +272,122 @@ final class GamesStore: ObservableObject {
         scheduleSave()
     }
 
+    // MARK: Batch analysis
+
+    /// Analyzes up to `maxCount` recent unanalyzed games sequentially, saving each as it completes.
+    func startBatchAnalysis(from list: [ChessGame], level: AnalysisLevel, benchmarkMsPerMove: Double?, maxCount: Int = 5) {
+        guard batchTask == nil else { return }
+        let queue: [(game: ChessGame, pgn: PGNGame)] = list.compactMap { g in
+            guard g.analysis == nil, let pgn = g.parsed, pgn.moves.count >= 2 else { return nil }
+            return (g, pgn)
+        }.prefix(maxCount).map { $0 }
+
+        guard !queue.isEmpty else { return }
+        batchRunId += 1
+        let myRun = batchRunId
+
+        let totalCount = queue.count
+        let totalPlies = queue.reduce(0) { $0 + $1.pgn.moves.count }
+        let initialTotalSec = queue.reduce(0.0) { $0 + level.estimatedSeconds(plies: $1.pgn.moves.count, benchmarkMsPerMove: benchmarkMsPerMove) }
+
+        batchProgress = BatchProgress(
+            currentIndex: 1,
+            totalCount: totalCount,
+            currentOpponent: queue[0].game.opponent.username,
+            gameProgress: 0,
+            estimatedRemainingSeconds: initialTotalSec
+        )
+
+        batchTask = Task { [weak self] in
+            let startedAt = ContinuousClock.now
+            var completedPlies = 0
+            var finishedAny = false
+
+            for (idx, item) in queue.enumerated() {
+                if Task.isCancelled { break }
+                guard let self, self.batchRunId == myRun else { break }
+                let gamePlies = item.pgn.moves.count
+
+                self.batchProgress = BatchProgress(
+                    currentIndex: idx + 1,
+                    totalCount: totalCount,
+                    currentOpponent: item.game.opponent.username,
+                    gameProgress: 0,
+                    estimatedRemainingSeconds: Self.estimateBatchRemaining(
+                        startedAt: startedAt,
+                        donePlies: Double(completedPlies),
+                        totalPlies: Double(max(1, totalPlies)),
+                        initialTotalSec: initialTotalSec
+                    )
+                )
+
+                let result = await GameAnalyzer.analyze(
+                    moves: item.pgn.moves,
+                    positions: item.pgn.positions,
+                    userColor: item.game.userColor,
+                    level: level
+                ) { [weak self] p in
+                    guard let self, self.batchRunId == myRun else { return }
+                    let donePlies = Double(completedPlies) + p * Double(gamePlies)
+                    let rem = Self.estimateBatchRemaining(
+                        startedAt: startedAt,
+                        donePlies: donePlies,
+                        totalPlies: Double(max(1, totalPlies)),
+                        initialTotalSec: initialTotalSec
+                    )
+                    self.batchProgress = BatchProgress(
+                        currentIndex: idx + 1,
+                        totalCount: totalCount,
+                        currentOpponent: item.game.opponent.username,
+                        gameProgress: p,
+                        estimatedRemainingSeconds: rem
+                    )
+                }
+
+                if Task.isCancelled { break }
+                if let result {
+                    self.setAnalysis(result, for: item.game.id)
+                    finishedAny = true
+                }
+                completedPlies += gamePlies
+            }
+
+            guard let self, self.batchRunId == myRun else { return }
+            self.batchProgress = nil
+            self.batchTask = nil
+            if finishedAny && !Task.isCancelled {
+                Haptics.success()
+            }
+        }
+    }
+
+    var isBatchAnalyzing: Bool { batchTask != nil }
+
+    func cancelBatchAnalysis() {
+        batchRunId += 1
+        batchTask?.cancel()
+        batchTask = nil
+        batchProgress = nil
+    }
+
+    private static func estimateBatchRemaining(
+        startedAt: ContinuousClock.Instant,
+        donePlies: Double,
+        totalPlies: Double,
+        initialTotalSec: Double
+    ) -> Double {
+        let fraction = min(1.0, max(0.0, donePlies / max(1.0, totalPlies)))
+        let elapsed = startedAt.duration(to: .now)
+        let elapsedSec = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+        if fraction >= 0.04, elapsedSec >= 0.8 {
+            let measured = elapsedSec * (1.0 - fraction) / fraction
+            let prior = initialTotalSec * (1.0 - fraction)
+            let weight = min(1.0, fraction / 0.18)
+            return weight * measured + (1.0 - weight) * prior
+        }
+        return initialTotalSec * (1.0 - fraction)
+    }
+
     // MARK: Internals
 
     private func consumeInbox(_ items: [String], username: String) async {
@@ -315,7 +452,7 @@ final class GamesStore: ObservableObject {
         var kept: [ChessGame] = []
         var plain = 0
         for g in games {
-            if g.analysis != nil || g.source == .pasted { kept.append(g); continue }
+            if g.analysis != nil || g.source != .chesscom { kept.append(g); continue }
             plain += 1
             if plain <= Self.maxStoredGames { kept.append(g) }
         }

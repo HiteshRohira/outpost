@@ -61,23 +61,35 @@ struct LearnView: View {
         return .practice(unit)
     }
 
-    @ViewBuilder private func flowView(_ f: LearnFlow) -> some View {
-        switch f {
+    private func flowView(_ f: LearnFlow) -> some View {
+        LearnFlowView(flow: f, onClose: { flow = nil }, onChange: { flow = $0 })
+    }
+}
+
+/// Presents a lesson, practice or test-out flow. Reused by Learn, Coach Insights and Train.
+struct LearnFlowView: View {
+    let flow: LearnFlow
+    var onClose: () -> Void
+    /// Called when a finished lesson hands off to practice.
+    var onChange: (LearnFlow?) -> Void
+
+    var body: some View {
+        switch flow {
         case .lesson(let u):
             if u.isRulesUnit {
-                RulesLessonView(unit: u) { flow = nil }
+                RulesLessonView(unit: u, onClose: onClose)
             } else {
                 LessonFlowView(unit: u) { startPractice in
+                    onChange(nil)
                     if startPractice {
-                        flow = nil
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { flow = .practice(u) }
-                    } else { flow = nil }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onChange(.practice(u)) }
+                    }
                 }
             }
         case .practice(let u):
-            PuzzleSessionView(source: .practice(u, count: 10)) { flow = nil }
+            PuzzleSessionView(source: .practice(u, count: 10), onClose: onClose)
         case .testOut(let u):
-            PuzzleSessionView(source: .testOut(u)) { flow = nil }
+            PuzzleSessionView(source: .testOut(u), onClose: onClose)
         }
     }
 }

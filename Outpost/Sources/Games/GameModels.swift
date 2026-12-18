@@ -42,7 +42,7 @@ enum GameResult: String, Codable {
 }
 
 struct ChessGame: Codable, Hashable, Identifiable {
-    enum Source: String, Codable { case chesscom, pasted }
+    enum Source: String, Codable { case chesscom, pasted, sparring }
 
     let id: String
     var url: String?
@@ -99,6 +99,42 @@ struct ChessGame: Codable, Hashable, Identifiable {
         guard let a = analysis else { return nil }
         return userColor == .white ? a.whiteAccuracy : a.blackAccuracy
     }
+}
+
+// MARK: - Phases
+
+enum GamePhase: String, Codable, CaseIterable, Identifiable, Hashable {
+    case opening
+    case middlegame
+    case endgame
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .opening: "Opening"
+        case .middlegame: "Middlegame"
+        case .endgame: "Endgame"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .opening: "book"
+        case .middlegame: "bolt.shield"
+        case .endgame: "flag.checkered"
+        }
+    }
+}
+
+struct PhaseStats: Hashable {
+    var moveCount: Int = 0
+    var accuracySum: Double = 0
+    var mistakes: Int = 0
+    var blunders: Int = 0
+
+    var accuracy: Double { moveCount > 0 ? accuracySum / Double(moveCount) : 0 }
+    var errors: Int { mistakes + blunders }
 }
 
 // MARK: - Analysis

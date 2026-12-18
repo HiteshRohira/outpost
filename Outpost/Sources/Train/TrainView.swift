@@ -4,12 +4,14 @@ enum TrainSession: Identifiable {
     case mix([MixItem])
     case weak(Unit)
     case personal([MixItem])
+    case coach(CoachSession)
 
     var id: String {
         switch self {
         case .mix: "mix"
         case .weak(let u): "weak-\(u.id)"
         case .personal: "personal"
+        case .coach(let c): "coach-\(c.id)"
         }
     }
 }
@@ -17,7 +19,21 @@ enum TrainSession: Identifiable {
 struct TrainView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var router: Router
+    @EnvironmentObject private var games: GamesStore
     @State private var session: TrainSession?
+    @State private var showSparring = false
+
+    /// Latest chess.com rating (rapid first), used to pitch the sparring partner at the user's level.
+    private var chessComRating: Int? {
+        let mine = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
+            .filter { $0.source == .chesscom && $0.userColorKnown }
+        return (mine.first { $0.timeClass == "rapid" } ?? mine.first)?.user.rating
+    }
+
+    private var coachProfile: CoachProfile {
+        let username = store.state.settings.username.trimmingCharacters(in: .whitespaces)
+        return CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating))
+    }
 
     var body: some View {
         NavigationStack {
@@ -36,6 +52,30 @@ struct TrainView: View {
                         StatTile(value: "\(Int(store.state.rating.rounded()))", label: "Puzzle rating", symbol: "chart.line.uptrend.xyaxis")
                         StatTile(value: "\(store.streak)", label: store.streak == 1 ? "Day streak" : "Day streak", symbol: "flame.fill", tint: .orange)
                         StatTile(value: "\(store.solvedToday)", label: "Today", symbol: "checkmark.circle.fill", tint: Theme.success)
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionHeader(title: "Play")
+                        Button {
+                            Haptics.tap()
+                            showSparring = true
+                        } label: {
+                            RowCard(symbol: "person.2.fill", title: "Sparring",
+                                    subtitle: "A full game against a human-like partner at your level")
+                        }
+                        .buttonStyle(PressableStyle())
+                    }
+
+                    let coach = coachProfile
+                    if coach.analyzedCount > 0 {
+                        CoachFocusRow(profile: coach) { rec in
+                            guard let s = CoachLauncher.session(for: rec.action, profile: coach, store: store) else { return }
+                            Haptics.tap()
+                            session = .coach(s)
+                        } openInsights: {
+                            router.openCoachInsights = true
+                            router.tab = .games
+                        }
                     }
 
                     let weak = store.weakUnits
@@ -79,6 +119,17 @@ struct TrainView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Train")
+            .sheet(isPresented: $showSparring) {
+                SparringSetupView(suggestedRating: chessComRating) { game in
+                    games.addLocalGame(game)
+                    showSparring = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        router.tab = .games
+                        router.openGameId = game.id
+                    }
+                }
+                .environmentObject(store)
+            }
         }
         .fullScreenCover(item: $session) { s in
             switch s {
@@ -88,6 +139,13 @@ struct TrainView: View {
                 PuzzleSessionView(source: .practice(u, count: 10)) { session = nil }
             case .personal(let items):
                 PuzzleSessionView(source: .list(items, title: "From your games")) { session = nil }
+            case .coach(let c):
+                CoachSessionView(session: c) { next in
+                    session = nil
+                    if let next {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { session = .coach(next) }
+                    }
+                }
             }
         }
     }

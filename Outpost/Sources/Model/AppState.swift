@@ -60,10 +60,132 @@ struct RatingPoint: Codable, Hashable {
     let rating: Double
 }
 
+enum AnalysisLevel: String, Codable, CaseIterable, Identifiable, Hashable {
+    case quick
+    case balanced
+    case deep
+    case maximum = "max"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .quick: "Quick"
+        case .balanced: "Balanced"
+        case .deep: "Deep"
+        case .maximum: "Maximum"
+        }
+    }
+
+    var depth: Int {
+        switch self {
+        case .quick: 10
+        case .balanced: 12
+        case .deep: 16
+        case .maximum: 20
+        }
+    }
+
+    /// Per-move time cap in milliseconds, scaled so deeper settings can actually reach their target depth.
+    var maxMillisPerMove: Int {
+        switch self {
+        case .quick: 1_000
+        case .balanced: 1_800
+        case .deep: 4_500
+        case .maximum: 10_000
+        }
+    }
+
+    /// Relative search time per position compared to depth 12 (accounting for exponential branching).
+    var depthFactor: Double {
+        switch self {
+        case .quick: 0.45
+        case .balanced: 1.0
+        case .deep: 3.2
+        case .maximum: 9.5
+        }
+    }
+
+    var catches: String {
+        switch self {
+        case .quick: "Hanging pieces, simple forks, mates in 1–2, and big blunders."
+        case .balanced: "Most 2–3 move tactics, pins, traps, and positional slips."
+        case .deep: "Multi-move combinations, quiet refutations, and endgame nuances."
+        case .maximum: "Deep sacrifices, subtle endgame technique, and near-engine truth."
+        }
+    }
+
+    var mayMiss: String {
+        switch self {
+        case .quick: "Quiet moves, 3-move combos, and subtle endgame mistakes."
+        case .balanced: "Deep tactical sacrifices and complex pawn or rook endgames."
+        case .deep: "Very long forced sequences in sharp, tactical positions."
+        case .maximum: "Almost nothing. Takes longer and warms the phone on long games."
+        }
+    }
+
+    /// Conservative depth-12 baseline (ms per move) used before the device is benchmarked.
+    static let defaultBenchmarkMsPerMove: Double = 150
+
+    /// Estimated total seconds to analyze a game with `plies` half-moves (40-move game = 80 plies).
+    func estimatedSeconds(plies: Int = 80, benchmarkMsPerMove: Double?) -> Double {
+        let baseMs = max(20, benchmarkMsPerMove ?? Self.defaultBenchmarkMsPerMove)
+        let cap = Double(maxMillisPerMove)
+        // Average game positions (opening/endgame) search ~20% faster than a dense middlegame benchmark.
+        let avgMoveMs = min(cap, max(15, baseMs * depthFactor * 0.8))
+        let positions = Double(max(1, plies + 1))
+        let mainPassMs = positions * avgMoveMs
+        // Multipv=3 pass on up to ~4 key moments.
+        let keyMoments = min(4.0, max(1.0, Double(plies) / 20.0))
+        let multipvCap = min(12_000.0, cap * 1.4)
+        let multipvMoveMs = min(multipvCap, baseMs * depthFactor * 2.1)
+        let totalMs = mainPassMs + keyMoments * multipvMoveMs
+        return max(2.0, totalMs / 1000.0)
+    }
+
+    /// Concise formatted estimate for UI display, e.g. "~12 sec" or "~1m 40s".
+    static func formatDuration(_ seconds: Double, prefix: String = "~") -> String {
+        let s = max(1, Int(seconds.rounded()))
+        if s < 60 { return "\(prefix)\(s) sec" }
+        let m = s / 60
+        let rem = s % 60
+        if m >= 5 || rem < 5 { return "\(prefix)\(m) min" }
+        return "\(prefix)\(m)m \(rem)s"
+    }
+
+    /// Compact remaining time label during active analysis, e.g. "~14s left".
+    static func formatRemaining(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        if s <= 3 { return "Almost done" }
+        if s < 60 { return "~\(s)s left" }
+        let m = s / 60
+        let rem = s % 60
+        if rem < 5 { return "~\(m)m left" }
+        return "~\(m)m \(rem)s left"
+    }
+}
+
+enum DeviceSpeedTier: String {
+    case veryFast = "Very Fast"
+    case fast = "Fast"
+    case standard = "Standard"
+    case steady = "Steady"
+
+    init(benchmarkMsPerMove ms: Double) {
+        if ms < 85 { self = .veryFast }
+        else if ms < 180 { self = .fast }
+        else if ms < 360 { self = .standard }
+        else { self = .steady }
+    }
+}
+
 struct Settings: Codable, Hashable {
     var username = ""
     var showCoordinates = true
     var haptics = true
+    var analysisLevel: AnalysisLevel = .balanced
+    /// Measured Stockfish depth-12 speed in milliseconds per move on this device.
+    var benchmarkMsPerMove: Double? = nil
 
     init() {}
 
@@ -72,6 +194,8 @@ struct Settings: Codable, Hashable {
         username = (try? c.decodeIfPresent(String.self, forKey: .username)) ?? ""
         showCoordinates = (try? c.decodeIfPresent(Bool.self, forKey: .showCoordinates)) ?? true
         haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
+        analysisLevel = (try? c.decodeIfPresent(AnalysisLevel.self, forKey: .analysisLevel)) ?? .balanced
+        benchmarkMsPerMove = try? c.decodeIfPresent(Double.self, forKey: .benchmarkMsPerMove)
     }
 }
 
@@ -123,17 +247,25 @@ struct AppState: Codable {
 }
 
 enum PuzzleContext: Hashable {
-    case practice(String)      // unit id
-    case mixed(String)         // unit id, theme hidden
-    case check(String)         // delayed mastery check, theme hidden
-    case review                // spaced review
-    case guided(String)        // lesson, not counted
+    case practice(String)          // unit id
+    case mixed(String)             // unit id, theme hidden
+    case check(String)             // delayed mastery check, theme hidden
+    case review                    // spaced review
+    case guided(String)            // lesson, not counted
     case testOut(String)
-    case personal              // from your games
+    case personal                  // from your games
+    case openingPractice(String)   // opening name, from your games
 
     var themeHidden: Bool {
         switch self {
         case .mixed, .check, .review: true
+        default: false
+        }
+    }
+
+    var isFromUserGame: Bool {
+        switch self {
+        case .personal, .openingPractice: true
         default: false
         }
     }

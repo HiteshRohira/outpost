@@ -189,3 +189,75 @@ enum PersonalPuzzle {
         return p.isCheckmate
     }
 }
+
+// MARK: - Phase classification
+
+enum PhaseAnalyzer {
+    /// Non-pawn, non-king material points on the board for `color` (full army = 31).
+    static func nonPawnMaterial(in position: Position, for color: PieceColor) -> Int {
+        var total = 0
+        for piece in position.board {
+            guard let p = piece, p.color == color, p.kind != .pawn, p.kind != .king else { continue }
+            total += p.kind.value
+        }
+        return total
+    }
+
+    /// Classifies ply `ply` (where `position` is the board before move `ply`) into Opening, Middlegame, or Endgame.
+    static func phase(at ply: Int, position: Position, bookPlyCount: Int) -> GamePhase {
+        let whiteMat = nonPawnMaterial(in: position, for: .white)
+        let blackMat = nonPawnMaterial(in: position, for: .black)
+        if whiteMat <= 13 && blackMat <= 13 {
+            return .endgame
+        }
+        if ply < bookPlyCount || (ply < 20 && whiteMat >= 26 && blackMat >= 26) {
+            return .opening
+        }
+        return .middlegame
+    }
+
+    /// Classifies every move in a game (count == `moveCount`).
+    static func phases(positions: [Position], moveCount: Int, bookPlyCount: Int) -> [GamePhase] {
+        let count = min(moveCount, positions.count)
+        return (0..<count).map { ply in
+            phase(at: ply, position: positions[ply], bookPlyCount: bookPlyCount)
+        }
+    }
+
+    /// Computes Opening / Middlegame / Endgame accuracy and error counts for `userColor`
+    /// directly from any `GameAnalysis`, including previously cached analyses.
+    static func stats(moves: [Move], positions: [Position], analysis: GameAnalysis,
+                      userColor: PieceColor, bookPlyCount: Int) -> [GamePhase: PhaseStats] {
+        var out: [GamePhase: PhaseStats] = [
+            .opening: PhaseStats(),
+            .middlegame: PhaseStats(),
+            .endgame: PhaseStats(),
+        ]
+        let count = min(moves.count, min(analysis.classes.count, positions.count))
+        for i in 0..<count {
+            guard positions[i].turn == userColor else { continue }
+            let ph = phase(at: i, position: positions[i], bookPlyCount: bookPlyCount)
+            var s = out[ph] ?? PhaseStats()
+            s.moveCount += 1
+            let acc: Double
+            if i < analysis.accuracies.count {
+                acc = analysis.accuracies[i]
+            } else if i + 1 < analysis.evals.count {
+                let before = analysis.evals[i].win(for: userColor)
+                let after = analysis.evals[i + 1].win(for: userColor)
+                let isBest = (i < analysis.best.count ? analysis.best[i] : nil) == moves[i].uci
+                acc = isBest ? 100 : WinMath.accuracy(winDrop: max(0, before - after))
+            } else {
+                acc = 100
+            }
+            s.accuracySum += acc
+            switch analysis.classes[i] {
+            case .mistake: s.mistakes += 1
+            case .blunder: s.blunders += 1
+            default: break
+            }
+            out[ph] = s
+        }
+        return out
+    }
+}

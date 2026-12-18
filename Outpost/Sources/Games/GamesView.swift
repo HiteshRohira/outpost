@@ -9,6 +9,9 @@ struct GamesView: View {
 
     private var username: String { store.state.settings.username.trimmingCharacters(in: .whitespaces) }
     private var list: [ChessGame] { games.visibleGames(username: username) }
+    private var profile: CoachProfile {
+        CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating))
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -37,6 +40,13 @@ struct GamesView: View {
                             .buttonStyle(SecondaryButtonStyle())
                         }
                     } else {
+                        let p = profile
+                        if p.analyzedCount > 0 {
+                            NavigationLink(value: CoachInsightsView.routeId) { CoachSummaryCard(profile: p) }
+                                .buttonStyle(PressableStyle())
+                                .transition(.opacity)
+                        }
+                        BatchAnalyzeCard(list: list, hasInsights: p.analyzedCount > 0)
                         ForEach(list) { g in
                             NavigationLink(value: g.id) { GameRow(game: g) }
                                 .buttonStyle(PressableStyle())
@@ -65,7 +75,11 @@ struct GamesView: View {
                 }
             }
             .navigationDestination(for: String.self) { id in
-                GameReviewView(gameId: id)
+                if id == CoachInsightsView.routeId {
+                    CoachInsightsView()
+                } else {
+                    GameReviewView(gameId: id)
+                }
             }
             .sheet(isPresented: $showPaste) {
                 PasteImportSheet { id in
@@ -80,9 +94,15 @@ struct GamesView: View {
         .task(id: username) { await games.refreshIfStale(username: username) }
         .onAppear(perform: openPending)
         .onChange(of: router.openGameId) { _, _ in openPending() }
+        .onChange(of: router.openCoachInsights) { _, _ in openPending() }
     }
 
     private func openPending() {
+        if router.openCoachInsights {
+            router.openCoachInsights = false
+            path = [CoachInsightsView.routeId]
+            return
+        }
         guard let id = router.openGameId else { return }
         router.openGameId = nil
         guard games.game(id) != nil else { return }

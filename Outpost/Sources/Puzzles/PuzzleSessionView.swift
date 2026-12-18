@@ -80,6 +80,12 @@ struct PuzzleSessionView: View {
     }
 
     private func questions(for item: MixItem) -> [String] {
+        if case .openingPractice = item.context {
+            return [
+                "Which move best develops a piece, secures your king, or fights for the center?",
+                "Look at your opponent's last move: what threat or weakness does it leave?"
+            ]
+        }
         let unit = item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit
         if item.context.themeHidden || item.context == .personal {
             return ["What checks, captures and threats do you have?", unit?.questions.first ?? "Which enemy piece is weakest?"]
@@ -200,13 +206,14 @@ struct PuzzleScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Close")
             ProgressCapsule(value: Double(position + (controller.phase == .solved ? 1 : 0)), total: Double(max(total, 1)))
-            if item.context != .personal {
+            if !item.context.isFromUserGame {
                 Chip(text: difficulty.rawValue, color: difficulty.color)
             }
         }
     }
 
     private var isGuided: Bool { if case .guided = item.context { return true }; return false }
+    private var isOpeningPractice: Bool { if case .openingPractice = item.context { return true }; return false }
 
     private var sideText: String { controller.solverColor == .white ? "White to move" : "Black to move" }
 
@@ -231,6 +238,11 @@ struct PuzzleScreen: View {
                     }
                     if item.context == .personal {
                         Label("Your game", systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary)
+                    } else if case .openingPractice(let openingName) = item.context, controller.phase != .solved {
+                        Text("· \(openingName)")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     Spacer()
                 }
@@ -244,7 +256,7 @@ struct PuzzleScreen: View {
     @ViewBuilder private var bottomArea: some View {
         VStack(spacing: 12) {
             if controller.phase == .solved {
-                SolvedCard(score: controller.score, outcome: outcome, counts: !isGuided, revealUnit: item.context.themeHidden ? (item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit) : nil)
+                SolvedCard(score: controller.score, outcome: outcome, counts: !isGuided && !isOpeningPractice, revealUnit: item.context.themeHidden ? (item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit) : nil)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 Button(nextTitle ?? (position + 1 >= total ? "Finish" : "Next"), action: onNext)
                     .buttonStyle(PrimaryButtonStyle())
@@ -383,7 +395,7 @@ struct SessionSummaryView: View {
 
             VStack(spacing: 10) {
                 let delta = store.state.rating - startRating
-                if abs(delta) >= 1, results.contains(where: { $0.context != .personal }) {
+                if abs(delta) >= 1, results.contains(where: { !$0.context.isFromUserGame }) {
                     statRow(symbol: "chart.line.uptrend.xyaxis", text: "Puzzle rating", value: "\(Int(store.state.rating.rounded()))", detail: String(format: "%+d", Int(delta.rounded())), good: delta >= 0)
                 }
                 ForEach(changedUnits, id: \.0.id) { u, before, after in

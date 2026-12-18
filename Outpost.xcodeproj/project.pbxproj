@@ -13,6 +13,7 @@
 		12CDD18ECAF96482A755954A /* ChessCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85973D1B194F4EFDD36A5C6F /* ChessCore.swift */; };
 		19ACDE273C2F0CA14728DC4E /* ChessComProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */; };
 		1E86B9159401FDFB950A9D46 /* LearnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7FB60A02EC9E5E7A79A808 /* LearnView.swift */; };
+		26190CBD10575850E30E85F6 /* maia2_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */; };
 		264B5024D0258ADCE668CF49 /* TrainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 465B0D4655815D531F5C4655 /* TrainView.swift */; };
 		292363213B1FF9FE7D32FB7E /* PuzzleSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF0A898BF547CFCF9DBA5C8 /* PuzzleSessionView.swift */; };
 		2B418FA5DF48E93D74C168E0 /* 05-round.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 128967FCC1D7AAF057A3E592 /* 05-round.chesspack */; };
@@ -25,22 +26,29 @@
 		55409CF178A9140DA310A857 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71926FE1DE2828EBB95F9A75 /* Assets.xcassets */; };
 		6111E07712BBE17AFD8D2E69 /* RulesLessonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4563A31EA3BE46F37AA76C9 /* RulesLessonView.swift */; };
 		6556E572D3A788AEB8A3B6B8 /* LessonFlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E57A43C1A76941E341F2208 /* LessonFlowView.swift */; };
+		6BAF2E2E60ED0B80765E721C /* AnalysisSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68C918962EF97F339475E80D /* AnalysisSettingsView.swift */; };
+		6D1EEA76AB40904527999BED /* maia2_moves.json in Resources */ = {isa = PBXBuildFile; fileRef = 350E2C02D394C24DBBBD609B /* maia2_moves.json */; };
 		758DF8BCF2E68D323E77E43D /* AppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CE6A62DEF359899AC68290 /* AppearanceView.swift */; };
 		796C857243E8E694B46776E6 /* nn-37f18f62d772.nnue in Resources */ = {isa = PBXBuildFile; fileRef = 0C17E57A57C054C0F789B14A /* nn-37f18f62d772.nnue */; };
 		807F7A76CFA9807EAB010EEA /* GamesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F4628B092AF8D720E1819D /* GamesView.swift */; };
 		89C0D43331A9F77FAC3B6910 /* ChessKitEngine in Frameworks */ = {isa = PBXBuildFile; productRef = A7F21E48260609E5C046FD35 /* ChessKitEngine */; };
 		8BA6B2014161394BD5DBFA5C /* 04-flat.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 37DEC28A2312E27027EBF349 /* 04-flat.chesspack */; };
+		8F31B20D24A9ED7772FE0D3D /* OpeningBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 759F98581ABA25B4C27CA965 /* OpeningBook.swift */; };
+		8FED6A26D5D1FDCCFFE37503 /* CoachInsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */; };
 		91273CA39600DDCDEA3A39FE /* puzzles.json in Resources */ = {isa = PBXBuildFile; fileRef = 96E8856E29E8757349E5269F /* puzzles.json */; };
 		96A15B71962B82FD3AF6636F /* 01-stout.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 778E3F7514189A8FBEC34D7F /* 01-stout.chesspack */; };
 		9FA31FED1BCA6456EC1F9F85 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 582E16BEF66113F270E8F8E6 /* AppState.swift */; };
 		9FB2E8D444822B28D208593F /* 06-bevel.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 6E0C2CD22D45828497A625C4 /* 06-bevel.chesspack */; };
+		A0CA5B14A0F33C0F0338FDAE /* Maia2Rapid.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A9B9BEB2BE2938185A8875F5 /* Maia2Rapid.mlpackage */; };
 		A12FF8E4ED2D1FBE02077D83 /* GameModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5313C20747F61AE0816FC593 /* GameModels.swift */; };
 		A39BAF7EC9378CC95F97B505 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057CF435D6061C7A0AC9B798 /* Store.swift */; };
+		A5B1AE76C8AF5961A82DB56D /* SparringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79DF7605C8D3B07825A01420 /* SparringView.swift */; };
 		AD96ADE29ADF9D9F44C0EB30 /* GamesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55A5C0C0886B9E3AABD9ADF /* GamesStore.swift */; };
 		B1D53C3035AA97EA71568978 /* OutpostApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F03EECBAFE912E6CF3AF3778 /* OutpostApp.swift */; };
 		B33AE60ECF435EBB8F03C5F5 /* 07-cup-king.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 8E3D0E27FB3F14036F301B6B /* 07-cup-king.chesspack */; };
 		B3941E8C07AAFC6F2E8C5628 /* AnalysisMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B34221DC8F1C635167F90B /* AnalysisMath.swift */; };
 		B407467C9A0F6E3B9E57F27F /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E5D63380669E5C453AFE4A /* YouView.swift */; };
+		B65A04DE0575D5755220608A /* CoachInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = B53E8C9160A67B9450E6830E /* CoachInsights.swift */; };
 		B84DEFECCBE8B71D2CD3A47C /* GameAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60EE5749F9A2A637052CFAF6 /* GameAnalyzer.swift */; };
 		BD1AF16692BAB50ADA8F411B /* ChessComProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */; };
 		BE1B7412031A35D5F8DC7FED /* 02-stout-soft.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 7894CF9C74C79F77189673AE /* 02-stout-soft.chesspack */; };
@@ -54,6 +62,7 @@
 		E2C86AEED829FC389AE249AE /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC3F2AABDEB35A85DBF8004 /* OnboardingView.swift */; };
 		E758CC90E84DB2F1B06DEE1A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB35E3E3B5CC86353527512 /* Theme.swift */; };
 		E8EEE3789B46125CCC35A5EC /* ChessComUsernameField.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */; };
+		EB2BE06E28B47347DB678AF6 /* MaiaEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F5B46372BE583BCC7F2E41 /* MaiaEngine.swift */; };
 		F7C1CBB3AF14DF847D074E90 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = C835095BD74D4E402DD0CF1D /* Appearance.swift */; };
 /* End PBXBuildFile section */
 
@@ -84,6 +93,7 @@
 /* Begin PBXFileReference section */
 		0491478A4A4855D32DD13BEE /* 09-tall-crown.chesspack */ = {isa = PBXFileReference; path = "09-tall-crown.chesspack"; sourceTree = "<group>"; };
 		057CF435D6061C7A0AC9B798 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		05F5B46372BE583BCC7F2E41 /* MaiaEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaiaEngine.swift; sourceTree = "<group>"; };
 		098294CB7954E601D29F8724 /* GameReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameReviewView.swift; sourceTree = "<group>"; };
 		0C17E57A57C054C0F789B14A /* nn-37f18f62d772.nnue */ = {isa = PBXFileReference; path = "nn-37f18f62d772.nnue"; sourceTree = "<group>"; };
 		0E57A43C1A76941E341F2208 /* LessonFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonFlowView.swift; sourceTree = "<group>"; };
@@ -94,6 +104,7 @@
 		25D9EA5580D142FC6B6C5F15 /* ChessComClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComClient.swift; sourceTree = "<group>"; };
 		26E5D63380669E5C453AFE4A /* YouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouView.swift; sourceTree = "<group>"; };
 		29B34221DC8F1C635167F90B /* AnalysisMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisMath.swift; sourceTree = "<group>"; };
+		350E2C02D394C24DBBBD609B /* maia2_moves.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = maia2_moves.json; sourceTree = "<group>"; };
 		37DEC28A2312E27027EBF349 /* 04-flat.chesspack */ = {isa = PBXFileReference; path = "04-flat.chesspack"; sourceTree = "<group>"; };
 		385107F4E3CF73079B1997AE /* Outpost.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Outpost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		465B0D4655815D531F5C4655 /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
@@ -103,12 +114,15 @@
 		582E16BEF66113F270E8F8E6 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		5E79364E74411B3104BAC0FE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		60EE5749F9A2A637052CFAF6 /* GameAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAnalyzer.swift; sourceTree = "<group>"; };
+		68C918962EF97F339475E80D /* AnalysisSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisSettingsView.swift; sourceTree = "<group>"; };
 		6E0C2CD22D45828497A625C4 /* 06-bevel.chesspack */ = {isa = PBXFileReference; path = "06-bevel.chesspack"; sourceTree = "<group>"; };
 		71926FE1DE2828EBB95F9A75 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		75641F598B36514437CA13AF /* Puzzle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Puzzle.swift; sourceTree = "<group>"; };
+		759F98581ABA25B4C27CA965 /* OpeningBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningBook.swift; sourceTree = "<group>"; };
 		778E3F7514189A8FBEC34D7F /* 01-stout.chesspack */ = {isa = PBXFileReference; path = "01-stout.chesspack"; sourceTree = "<group>"; };
 		7894CF9C74C79F77189673AE /* 02-stout-soft.chesspack */ = {isa = PBXFileReference; path = "02-stout-soft.chesspack"; sourceTree = "<group>"; };
 		792E5E469A9EBFBE24D77575 /* 10-contrast.chesspack */ = {isa = PBXFileReference; path = "10-contrast.chesspack"; sourceTree = "<group>"; };
+		79DF7605C8D3B07825A01420 /* SparringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparringView.swift; sourceTree = "<group>"; };
 		7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComProfile.swift; sourceTree = "<group>"; };
 		80CBDEF2B509BDBD13010C21 /* StockfishService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockfishService.swift; sourceTree = "<group>"; };
 		83F4628B092AF8D720E1819D /* GamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesView.swift; sourceTree = "<group>"; };
@@ -118,20 +132,24 @@
 		97F1E9E16AB37073663E4AAA /* Curriculum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Curriculum.swift; sourceTree = "<group>"; };
 		9F7FB60A02EC9E5E7A79A808 /* LearnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnView.swift; sourceTree = "<group>"; };
 		A8517A5257CCACAC2376CE1E /* 08-geometric.chesspack */ = {isa = PBXFileReference; path = "08-geometric.chesspack"; sourceTree = "<group>"; };
+		A9B9BEB2BE2938185A8875F5 /* Maia2Rapid.mlpackage */ = {isa = PBXFileReference; path = Maia2Rapid.mlpackage; sourceTree = "<group>"; };
 		B1FD854BF9106C383D854FA0 /* nn-1111cefa1111.nnue */ = {isa = PBXFileReference; path = "nn-1111cefa1111.nnue"; sourceTree = "<group>"; };
+		B53E8C9160A67B9450E6830E /* CoachInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachInsights.swift; sourceTree = "<group>"; };
 		B55A5C0C0886B9E3AABD9ADF /* GamesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesStore.swift; sourceTree = "<group>"; };
 		BDC3F2AABDEB35A85DBF8004 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		C02F64A68FDACA26D07DC2A5 /* 03-classic-line.chesspack */ = {isa = PBXFileReference; path = "03-classic-line.chesspack"; sourceTree = "<group>"; };
 		C835095BD74D4E402DD0CF1D /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
+		CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachInsightsView.swift; sourceTree = "<group>"; };
 		D3CE6A62DEF359899AC68290 /* AppearanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceView.swift; sourceTree = "<group>"; };
 		D4563A31EA3BE46F37AA76C9 /* RulesLessonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesLessonView.swift; sourceTree = "<group>"; };
 		D4A039FE2B15D79C9BA9B3AF /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		D8F6C579373103008056F88D /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		E9752C0692BA2876DAB968BC /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
 		F03EECBAFE912E6CF3AF3778 /* OutpostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutpostApp.swift; sourceTree = "<group>"; };
+		F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = maia2_meta.json; sourceTree = "<group>"; };
 		F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComUsernameField.swift; sourceTree = "<group>"; };
 		FC39E84E01B3793C79F7E30F /* PuzzleController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PuzzleController.swift; sourceTree = "<group>"; };
-		"TEMP_4624B7E4-A7F2-4CCC-A494-64A087541AF5" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		"TEMP_198087EE-FDC7-4110-822E-80E973A37B1B" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -180,11 +198,14 @@
 			children = (
 				29B34221DC8F1C635167F90B /* AnalysisMath.swift */,
 				25D9EA5580D142FC6B6C5F15 /* ChessComClient.swift */,
+				B53E8C9160A67B9450E6830E /* CoachInsights.swift */,
+				CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */,
 				60EE5749F9A2A637052CFAF6 /* GameAnalyzer.swift */,
 				5313C20747F61AE0816FC593 /* GameModels.swift */,
 				098294CB7954E601D29F8724 /* GameReviewView.swift */,
 				B55A5C0C0886B9E3AABD9ADF /* GamesStore.swift */,
 				83F4628B092AF8D720E1819D /* GamesView.swift */,
+				759F98581ABA25B4C27CA965 /* OpeningBook.swift */,
 				80CBDEF2B509BDBD13010C21 /* StockfishService.swift */,
 			);
 			path = Games;
@@ -204,6 +225,7 @@
 			children = (
 				71926FE1DE2828EBB95F9A75 /* Assets.xcassets */,
 				96E8856E29E8757349E5269F /* puzzles.json */,
+				D8ED9F1A788E473D2ADF6CE7 /* maia */,
 				AEAF7D3F7B3908B5FD0EED1F /* nnue */,
 				EB79D1C33C8CD8D4CA80D9BA /* PieceSets */,
 			);
@@ -296,6 +318,7 @@
 				4B47C5F0B9BEC6EFF66CF7D6 /* Onboarding */,
 				9D4EF87710CB9048F05BBE1D /* Puzzles */,
 				79F3FA80B06F1C88C4BC81F7 /* Shared */,
+				FD14DDF7F1F850711D2677C8 /* Sparring */,
 				8052CDA3295DAD248F6CA9A2 /* Train */,
 				F99322541B427D393EC719CD /* You */,
 			);
@@ -309,6 +332,16 @@
 				B1FD854BF9106C383D854FA0 /* nn-1111cefa1111.nnue */,
 			);
 			path = nnue;
+			sourceTree = "<group>";
+		};
+		D8ED9F1A788E473D2ADF6CE7 /* maia */ = {
+			isa = PBXGroup;
+			children = (
+				F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */,
+				350E2C02D394C24DBBBD609B /* maia2_moves.json */,
+				A9B9BEB2BE2938185A8875F5 /* Maia2Rapid.mlpackage */,
+			);
+			path = maia;
 			sourceTree = "<group>";
 		};
 		EB79D1C33C8CD8D4CA80D9BA /* PieceSets */ = {
@@ -331,18 +364,28 @@
 		F99322541B427D393EC719CD /* You */ = {
 			isa = PBXGroup;
 			children = (
+				68C918962EF97F339475E80D /* AnalysisSettingsView.swift */,
 				D3CE6A62DEF359899AC68290 /* AppearanceView.swift */,
 				26E5D63380669E5C453AFE4A /* YouView.swift */,
 			);
 			path = You;
 			sourceTree = "<group>";
 		};
-		"TEMP_94DFA789-D9B5-4D62-8E60-5970CC265A47" /* chess-app */ = {
+		FD14DDF7F1F850711D2677C8 /* Sparring */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_4624B7E4-A7F2-4CCC-A494-64A087541AF5" /* Signing.xcconfig */,
+				05F5B46372BE583BCC7F2E41 /* MaiaEngine.swift */,
+				79DF7605C8D3B07825A01420 /* SparringView.swift */,
 			);
-			path = "chess-app";
+			path = Sparring;
+			sourceTree = "<group>";
+		};
+		"TEMP_A79B0886-BE8F-40F3-A3D1-E6C1250F4281" /* outpost */ = {
+			isa = PBXGroup;
+			children = (
+				"TEMP_198087EE-FDC7-4110-822E-80E973A37B1B" /* Signing.xcconfig */,
+			);
+			path = outpost;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -443,6 +486,8 @@
 				CBCE678237BE81AE20794FF2 /* 09-tall-crown.chesspack in Resources */,
 				371AA1BA582A115F71B439D7 /* 10-contrast.chesspack in Resources */,
 				55409CF178A9140DA310A857 /* Assets.xcassets in Resources */,
+				26190CBD10575850E30E85F6 /* maia2_meta.json in Resources */,
+				6D1EEA76AB40904527999BED /* maia2_moves.json in Resources */,
 				C95E55DA92B09AF4BBFDAF65 /* nn-1111cefa1111.nnue in Resources */,
 				796C857243E8E694B46776E6 /* nn-37f18f62d772.nnue in Resources */,
 				91273CA39600DDCDEA3A39FE /* puzzles.json in Resources */,
@@ -466,6 +511,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B3941E8C07AAFC6F2E8C5628 /* AnalysisMath.swift in Sources */,
+				6BAF2E2E60ED0B80765E721C /* AnalysisSettingsView.swift in Sources */,
 				9FA31FED1BCA6456EC1F9F85 /* AppState.swift in Sources */,
 				F7C1CBB3AF14DF847D074E90 /* Appearance.swift in Sources */,
 				758DF8BCF2E68D323E77E43D /* AppearanceView.swift in Sources */,
@@ -475,6 +521,8 @@
 				BD1AF16692BAB50ADA8F411B /* ChessComProfile.swift in Sources */,
 				E8EEE3789B46125CCC35A5EC /* ChessComUsernameField.swift in Sources */,
 				12CDD18ECAF96482A755954A /* ChessCore.swift in Sources */,
+				B65A04DE0575D5755220608A /* CoachInsights.swift in Sources */,
+				8FED6A26D5D1FDCCFFE37503 /* CoachInsightsView.swift in Sources */,
 				C311542F5AC124A2DA52920F /* Components.swift in Sources */,
 				4660619D115D7B634BE5746F /* Curriculum.swift in Sources */,
 				B84DEFECCBE8B71D2CD3A47C /* GameAnalyzer.swift in Sources */,
@@ -484,12 +532,16 @@
 				807F7A76CFA9807EAB010EEA /* GamesView.swift in Sources */,
 				1E86B9159401FDFB950A9D46 /* LearnView.swift in Sources */,
 				6556E572D3A788AEB8A3B6B8 /* LessonFlowView.swift in Sources */,
+				A0CA5B14A0F33C0F0338FDAE /* Maia2Rapid.mlpackage in Sources */,
+				EB2BE06E28B47347DB678AF6 /* MaiaEngine.swift in Sources */,
 				E2C86AEED829FC389AE249AE /* OnboardingView.swift in Sources */,
+				8F31B20D24A9ED7772FE0D3D /* OpeningBook.swift in Sources */,
 				B1D53C3035AA97EA71568978 /* OutpostApp.swift in Sources */,
 				1182E0CE5FC485DF78958BCD /* Puzzle.swift in Sources */,
 				309831595CB1F146F2F1CC49 /* PuzzleController.swift in Sources */,
 				292363213B1FF9FE7D32FB7E /* PuzzleSessionView.swift in Sources */,
 				6111E07712BBE17AFD8D2E69 /* RulesLessonView.swift in Sources */,
+				A5B1AE76C8AF5961A82DB56D /* SparringView.swift in Sources */,
 				0B8A802D355721090B8728E7 /* StockfishService.swift in Sources */,
 				A39BAF7EC9378CC95F97B505 /* Store.swift in Sources */,
 				E758CC90E84DB2F1B06DEE1A /* Theme.swift in Sources */,
@@ -511,7 +563,7 @@
 /* Begin XCBuildConfiguration section */
 		1DAACAEAAF016A379FBF2D77 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4624B7E4-A7F2-4CCC-A494-64A087541AF5" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_198087EE-FDC7-4110-822E-80E973A37B1B" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -623,7 +675,7 @@
 		};
 		A7663EA9377D9C4A3DA78733 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_4624B7E4-A7F2-4CCC-A494-64A087541AF5" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_198087EE-FDC7-4110-822E-80E973A37B1B" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;

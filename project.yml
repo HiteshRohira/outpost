@@ -25,6 +25,13 @@ targets:
       - path: Outpost/Sources
       - path: Outpost/Resources
         buildPhase: resources
+        excludes:
+          - "maia/*.mlpackage"
+      # Maia-2 human-move model (rebuilt locally by tools/convert_maia2.py, gitignored).
+      # Compiled by Xcode into Maia2Rapid.mlmodelc; skipped when absent.
+      - path: Outpost/Resources/maia
+        includes:
+          - "*.mlpackage"
     dependencies:
       - package: ChessKitEngine
       - target: ShareExtension
