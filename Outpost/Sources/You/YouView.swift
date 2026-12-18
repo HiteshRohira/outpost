@@ -77,6 +77,7 @@ struct YouView: View {
                     Toggle("Board coordinates", isOn: Binding(get: { store.state.settings.showCoordinates },
                                                               set: { store.state.settings.showCoordinates = $0 }))
                     Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
+                    Toggle("Sounds", isOn: Binding(get: { store.state.settings.sounds }, set: { store.setSounds($0) }))
                     Button("Reset progress", role: .destructive) { confirmReset = true }
                 }
 

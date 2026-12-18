@@ -183,6 +183,7 @@ struct Settings: Codable, Hashable {
     var username = ""
     var showCoordinates = true
     var haptics = true
+    var sounds = true
     var analysisLevel: AnalysisLevel = .balanced
     /// Measured Stockfish depth-12 speed in milliseconds per move on this device.
     var benchmarkMsPerMove: Double? = nil
@@ -194,6 +195,7 @@ struct Settings: Codable, Hashable {
         username = (try? c.decodeIfPresent(String.self, forKey: .username)) ?? ""
         showCoordinates = (try? c.decodeIfPresent(Bool.self, forKey: .showCoordinates)) ?? true
         haptics = (try? c.decodeIfPresent(Bool.self, forKey: .haptics)) ?? true
+        sounds = (try? c.decodeIfPresent(Bool.self, forKey: .sounds)) ?? true
         analysisLevel = (try? c.decodeIfPresent(AnalysisLevel.self, forKey: .analysisLevel)) ?? .balanced
         benchmarkMsPerMove = try? c.decodeIfPresent(Double.self, forKey: .benchmarkMsPerMove)
     }

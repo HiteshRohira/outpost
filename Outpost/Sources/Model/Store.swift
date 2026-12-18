@@ -124,6 +124,8 @@ final class Store: ObservableObject {
             state = s
         }
         Haptics.enabled = state.settings.haptics
+        Sounds.enabled = state.settings.sounds
+        Sounds.prepare()
         $state.dropFirst()
             .debounce(for: .seconds(0.6), scheduler: DispatchQueue.main)
             .sink { [weak self] s in self?.save(s) }
@@ -482,6 +484,12 @@ final class Store: ObservableObject {
     func setHaptics(_ on: Bool) {
         state.settings.haptics = on
         Haptics.enabled = on
+    }
+
+    func setSounds(_ on: Bool) {
+        state.settings.sounds = on
+        Sounds.enabled = on
+        if on { Sounds.play(.move) }
     }
 
     func setAnalysisLevel(_ level: AnalysisLevel) {

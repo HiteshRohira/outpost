@@ -48,6 +48,9 @@ final class BoardModel: ObservableObject {
     var movesProvider: ((Position, Square) -> [Move])?
     /// Called after the user's move is shown on the board.
     var onUserMove: ((Move) -> Void)?
+    /// Puzzles judge the user's move themselves (correct / wrong / solved), so they turn off the
+    /// check and mate sounds the board would otherwise layer on it.
+    var userMoveOutcomeSounds = true
 
     private var nextId = 0
     private var history: [Snapshot] = []
@@ -107,7 +110,7 @@ final class BoardModel: ObservableObject {
         return Set(legalMoves(from: s).map(\.to))
     }
 
-    func play(_ m: Move, animated: Bool = true) {
+    func play(_ m: Move, animated: Bool = true, outcomeSound: Bool = true) {
         history.append(Snapshot(position: position, pieces: pieces, lastMove: lastMove))
         let before = position
         let isCapture = before.isCapture(m)
@@ -135,6 +138,7 @@ final class BoardModel: ObservableObject {
             pendingPromotion = nil
         }
         if isCapture { Haptics.capture() } else { Haptics.move() }
+        if outcomeSound { Sounds.playMove(m, from: before, to: next) } else { Sounds.play(Sounds.moveEffect(m, in: before)) }
     }
 
     var previousPosition: Position? { history.last?.position }
@@ -163,7 +167,10 @@ final class BoardModel: ObservableObject {
     @discardableResult
     func attempt(from: Square, to: Square, dragged: Bool) -> Bool {
         let moves = legalMoves(from: from).filter { $0.to == to }
-        guard !moves.isEmpty else { return false }
+        guard !moves.isEmpty else {
+            if dragged, from != to, interactive { Sounds.play(.illegal) }
+            return false
+        }
         if moves.count > 1, moves.contains(where: { $0.promotion != nil }) {
             pendingPromotion = (from, to)
             return true
@@ -180,7 +187,7 @@ final class BoardModel: ObservableObject {
     }
 
     private func commitUser(_ m: Move, dragged: Bool) {
-        play(m, animated: !dragged)
+        play(m, animated: !dragged, outcomeSound: userMoveOutcomeSounds)
         onUserMove?(m)
     }
 

@@ -107,6 +107,7 @@ final class SparringController: ObservableObject {
     }
 
     func start() {
+        Sounds.play(.start)
         if userColor == .black { scheduleReply() }
     }
 
@@ -204,7 +205,9 @@ final class SparringController: ObservableObject {
         switch r.kind {
         case .win: Haptics.success()
         case .loss: Haptics.failure()
-        case .draw: Haptics.warning()
+        case .draw:
+            Haptics.warning()
+            if r.reason == "Repetition" || r.reason == "50-move rule" { Sounds.play(.draw, after: 0.3) }
         }
     }
 

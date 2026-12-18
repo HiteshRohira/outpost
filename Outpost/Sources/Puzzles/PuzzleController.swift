@@ -79,6 +79,7 @@ final class PuzzleController: ObservableObject {
         board.interactive = false
         board.userColor = puzzle.solverColor
         board.onUserMove = { [weak self] m in self?.userMoved(m) }
+        board.userMoveOutcomeSounds = false
         hintLevel = baseHint
     }
 
@@ -183,6 +184,7 @@ final class PuzzleController: ObservableObject {
             finish()
             return
         }
+        Sounds.play(.correct, after: 0.14)
         // Opponent reply
         phase = .opponent
         board.interactive = false
@@ -209,6 +211,7 @@ final class PuzzleController: ObservableObject {
         reverting = true
         board.interactive = false
         Haptics.failure()
+        Sounds.play(.wrong, after: 0.14)
         work = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(330))
             guard let self, !Task.isCancelled else { return }
@@ -233,6 +236,7 @@ final class PuzzleController: ObservableObject {
         // Solved another way: quietly show the move Stockfish preferred.
         if let e = engineChoice { board.arrows = [BoardArrow(from: e.from, to: e.to, color: Theme.hint)] }
         Haptics.success()
+        Sounds.play(.solved, after: 0.22)
         onFinished?(score)
     }
 
