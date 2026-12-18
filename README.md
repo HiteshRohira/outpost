@@ -1,5 +1,7 @@
 # Outpost
 
+![Outpost: get better at chess, one idea at a time. Short visual lessons, Socratic puzzles, and on-device game review for iPhone.](docs/poster.png)
+
 A calm, focused iOS chess learning and tutoring app built with SwiftUI.
 
 ## Features
