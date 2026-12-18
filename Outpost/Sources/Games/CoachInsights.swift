@@ -317,12 +317,14 @@ enum CoachInsightsEngine {
                 puzzle = PersonalPuzzle.make(from: km, game: game, positions: positions, moves: moves, rating: rating)
             } else {
                 let id = "open-\(game.id)-\(ply)"
+                // At a turning point that wasn't an error, the move actually played was fine too.
+                let playedWasFine = priority == 0 && moves[ply].uci != bestUCI ? [moves[ply].uci] : []
                 if ply >= 1 {
                     puzzle = Puzzle(id: id, fen: positions[ply - 1].fen, moves: [moves[ply - 1].uci, bestUCI],
-                                    rating: rating, themes: [], hasSetupMove: true, alternatives: [])
+                                    rating: rating, themes: [], hasSetupMove: true, alternatives: playedWasFine)
                 } else {
                     puzzle = Puzzle(id: id, fen: positions[ply].fen, moves: [bestUCI],
-                                    rating: rating, themes: [], hasSetupMove: false, alternatives: [])
+                                    rating: rating, themes: [], hasSetupMove: false, alternatives: playedWasFine)
                 }
             }
             if let puzzle {

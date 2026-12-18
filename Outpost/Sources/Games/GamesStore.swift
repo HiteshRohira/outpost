@@ -88,6 +88,8 @@ struct Lossy<T: Decodable>: Decodable {
 final class GamesStore: ObservableObject {
     struct Banner: Equatable { let gameId: String; let text: String }
     struct BatchProgress: Equatable {
+        let currentGameId: String
+        let level: AnalysisLevel
         let currentIndex: Int
         let totalCount: Int
         let currentOpponent: String
@@ -115,6 +117,8 @@ final class GamesStore: ObservableObject {
     private var batchTask: Task<Void, Never>?
     /// Bumped per batch, so a cancelled batch that unwinds late can't clear a newer batch's state.
     private var batchRunId = 0
+    /// Games a review screen is analyzing itself; the batch leaves these alone.
+    private var reviewAnalyzingIds: Set<String> = []
     private static let saveQueue = DispatchQueue(label: "games-save", qos: .utility)
 
     static let maxStoredGames = 150
@@ -291,6 +295,8 @@ final class GamesStore: ObservableObject {
         let initialTotalSec = queue.reduce(0.0) { $0 + level.estimatedSeconds(plies: $1.pgn.moves.count, benchmarkMsPerMove: benchmarkMsPerMove) }
 
         batchProgress = BatchProgress(
+            currentGameId: queue[0].game.id,
+            level: level,
             currentIndex: 1,
             totalCount: totalCount,
             currentOpponent: queue[0].game.opponent.username,
@@ -303,13 +309,34 @@ final class GamesStore: ObservableObject {
             var completedPlies = 0
             var finishedAny = false
 
-            for (idx, item) in queue.enumerated() {
+            // A game open in a review screen is analyzed there; come back to it once at the end
+            // in case that screen was closed before it finished.
+            var work = queue.map { (item: $0, deferred: false) }
+            var processed = 0
+            while !work.isEmpty {
+                let (item, wasDeferred) = work.removeFirst()
                 if Task.isCancelled { break }
                 guard let self, self.batchRunId == myRun else { break }
                 let gamePlies = item.pgn.moves.count
+                if self.game(item.game.id)?.analysis != nil {
+                    completedPlies += gamePlies
+                    processed += 1
+                    continue
+                }
+                if self.reviewAnalyzingIds.contains(item.game.id) {
+                    if !wasDeferred {
+                        work.append((item, true))
+                    } else {
+                        completedPlies += gamePlies
+                        processed += 1
+                    }
+                    continue
+                }
 
                 self.batchProgress = BatchProgress(
-                    currentIndex: idx + 1,
+                    currentGameId: item.game.id,
+                    level: level,
+                    currentIndex: processed + 1,
                     totalCount: totalCount,
                     currentOpponent: item.game.opponent.username,
                     gameProgress: 0,
@@ -336,7 +363,9 @@ final class GamesStore: ObservableObject {
                         initialTotalSec: initialTotalSec
                     )
                     self.batchProgress = BatchProgress(
-                        currentIndex: idx + 1,
+                        currentGameId: item.game.id,
+                        level: level,
+                        currentIndex: processed + 1,
                         totalCount: totalCount,
                         currentOpponent: item.game.opponent.username,
                         gameProgress: p,
@@ -350,6 +379,7 @@ final class GamesStore: ObservableObject {
                     finishedAny = true
                 }
                 completedPlies += gamePlies
+                processed += 1
             }
 
             guard let self, self.batchRunId == myRun else { return }
@@ -362,6 +392,10 @@ final class GamesStore: ObservableObject {
     }
 
     var isBatchAnalyzing: Bool { batchTask != nil }
+
+    /// Marks a game as being analyzed by its review screen, so the batch doesn't repeat the work.
+    func beginReviewAnalysis(_ id: String) { reviewAnalyzingIds.insert(id) }
+    func endReviewAnalysis(_ id: String) { reviewAnalyzingIds.remove(id) }
 
     func cancelBatchAnalysis() {
         batchRunId += 1

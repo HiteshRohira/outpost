@@ -69,11 +69,18 @@ struct GameReviewView: View {
         .sensoryFeedback(.selection, trigger: ply) { _, _ in Haptics.enabled }
         .onChange(of: ply) { old, new in sync(from: old, to: new) }
         // Side switched or "Analyze again": drop the old arrows and grade marks right away.
-        .onChange(of: analysis == nil) { _, cleared in if cleared { decorate() } }
+        // Also redraws when the batch finishes this game while it's open.
+        .onChange(of: analysis == nil) { _, _ in decorate() }
     }
 
     private var analysisKey: String {
-        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)"
+        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)-\(batchOnThisGame != nil)"
+    }
+
+    /// Batch analysis currently working on this game: show its progress instead of starting a second run.
+    private var batchOnThisGame: GamesStore.BatchProgress? {
+        guard let b = games.batchProgress, b.currentGameId == gameId else { return nil }
+        return b
     }
 
     // MARK: Layout
@@ -160,6 +167,31 @@ struct GameReviewView: View {
 
     @ViewBuilder
     private var analysisStatus: some View {
+        if let b = batchOnThisGame {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Analyzing · Depth \(b.level.depth)", systemImage: "cpu")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("\(Int(b.gameProgress * 100))%")
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                }
+                ProgressCapsule(value: b.gameProgress * 100, total: 100)
+                Text("Part of “Analyze recent games”")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .card()
+            .transition(.opacity)
+        } else {
+            ownAnalysisStatus
+        }
+    }
+
+    @ViewBuilder
+    private var ownAnalysisStatus: some View {
         switch analyzer.phase {
         case .failed:
             VStack(spacing: 10) {
@@ -365,7 +397,9 @@ struct GameReviewView: View {
 
     private func analyzeIfNeeded() async {
         if parsed == nil { setUp() }
-        guard let g = game, parsed != nil, analysis == nil else { return }
+        guard let g = game, parsed != nil, analysis == nil, batchOnThisGame == nil else { return }
+        games.beginReviewAnalysis(gameId)
+        defer { games.endReviewAnalysis(gameId) }
         let level = store.state.settings.analysisLevel
         let bench = store.state.settings.benchmarkMsPerMove
         if let a = await analyzer.run(game: g, level: level, benchmarkMsPerMove: bench) {

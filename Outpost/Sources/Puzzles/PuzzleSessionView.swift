@@ -95,7 +95,8 @@ struct PuzzleSessionView: View {
 
     private func load(_ i: Int) {
         let item = items[i]
-        let c = PuzzleController(puzzle: item.puzzle, questions: questions(for: item))
+        let c = PuzzleController(puzzle: item.puzzle, questions: questions(for: item),
+                                 acceptsEngineEquivalents: item.context.isFromUserGame)
         c.onFinished = { score in
             let outcome = store.record(item.puzzle, context: item.context, score: score)
             if case .list(_, let title) = source, title == "Daily mix" { store.noteMixProgress() }
@@ -217,6 +218,13 @@ struct PuzzleScreen: View {
 
     private var sideText: String { controller.solverColor == .white ? "White to move" : "Black to move" }
 
+    private var statusText: String {
+        if controller.checking { return "Checking…" }
+        guard controller.phase == .solved else { return sideText }
+        if controller.board.position.isCheckmate { return "Checkmate" }
+        return controller.engineChoice != nil ? "Also good" : "Solved"
+    }
+
     @ViewBuilder private var promptRow: some View {
         HStack(alignment: .center, spacing: 10) {
             if let coach = controller.coachText, controller.phase != .solved {
@@ -229,10 +237,18 @@ struct PuzzleScreen: View {
                         .fill(controller.solverColor == .white ? Color.white : Color.black)
                         .overlay(Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
                         .frame(width: 14, height: 14)
-                    Text(controller.phase == .solved ? (controller.board.position.isCheckmate ? "Checkmate" : "Solved") : sideText)
+                    Text(statusText)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(controller.phase == .solved ? Theme.success : .primary)
                         .contentTransition(.opacity)
+                    if controller.checking {
+                        ProgressView().controlSize(.small)
+                    } else if controller.phase == .solved, controller.engineChoice != nil {
+                        Text("· Arrow: Stockfish's pick")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     if !item.context.themeHidden, controller.phase != .solved, let u = item.context.unitId.flatMap({ Curriculum.unit($0) }) ?? item.puzzle.unit, !isGuided {
                         Text("· \(u.title)").font(.subheadline).foregroundStyle(.secondary)
                     }
