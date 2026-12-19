@@ -1,6 +1,6 @@
 import AVFoundation
 
-/// The Marble sound set (marble pieces on a felt board), rendered from the sound lab in design/sounds.
+/// The Marble sound set (marble pieces on a felt board).
 enum SoundEffect: String, CaseIterable {
     case move, capture, castle, check, promotion, illegal, start, checkmate, draw, correct, wrong, solved
 
