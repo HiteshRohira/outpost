@@ -21,13 +21,18 @@ struct OutpostApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .active:
+                        store.reloadIfNeeded()
+                        games.reloadIfNeeded()
+                        games.onAnalyzed = { store.gameAnalyzed($0) }
                         Task {
                             // A chess.com profile shared into the app sets the username.
                             if let u = await ShareInbox.takeProfile(), u.lowercased() != store.state.settings.username.lowercased() {
                                 store.state.settings.username = u
                                 Haptics.success()
                             }
-                            games.onForeground(username: store.state.settings.username)
+                            games.onForeground(username: store.state.settings.username) {
+                                AutoPractice.run(store: store, games: games)
+                            }
                         }
                     case .background:
                         store.flush()
@@ -108,6 +113,11 @@ struct MainTabs: View {
             }
         }
         .animation(.spring(duration: 0.45), value: games.banner?.gameId)
+        // Fetch as soon as a username is set, not only once Games is opened.
+        .task(id: store.state.settings.username) {
+            await games.refreshIfStale(username: store.state.settings.username)
+            AutoPractice.run(store: store, games: games)
+        }
     }
 }
 

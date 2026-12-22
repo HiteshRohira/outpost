@@ -56,6 +56,11 @@ struct ChessGame: Codable, Hashable, Identifiable {
     var userColorKnown: Bool
     var source: Source
     var analysis: GameAnalysis?
+    /// Set for sparring games played as part of an opening course.
+    var course: String? = nil
+    var courseLevel: Int? = nil
+    /// Set when the game was picked up from an earlier position: the first half-move played this time.
+    var fromPly: Int? = nil
 
     var user: GamePlayer { userColor == .white ? white : black }
     var opponent: GamePlayer { userColor == .white ? black : white }
@@ -314,6 +319,9 @@ extension ChessGame {
         source = (try? c.decode(Source.self, forKey: .source)) ?? .pasted
         // A bad cached analysis just means analyzing again.
         analysis = try? c.decodeIfPresent(GameAnalysis.self, forKey: .analysis)
+        course = try? c.decodeIfPresent(String.self, forKey: .course)
+        courseLevel = try? c.decodeIfPresent(Int.self, forKey: .courseLevel)
+        fromPly = try? c.decodeIfPresent(Int.self, forKey: .fromPly)
     }
 }
 

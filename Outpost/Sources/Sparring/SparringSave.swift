@@ -8,11 +8,16 @@ struct SavedSparringGame: Codable, Equatable {
     var userElo: Int
     /// Moves so far in UCI ("e2e4"), so the whole history (and the repetition rule) can be rebuilt.
     var moves: [String]
+    /// Opening course this game belongs to, if any.
+    var course: String? = nil
+    var courseLevel: Int? = nil
+    var style: OpeningPartner.Style? = nil
+    var mistakeMade: Bool? = nil
 
     var moveNumber: Int { moves.count / 2 + 1 }
 
     var summary: String {
-        "Move \(moveNumber) · You play \(userColor == .white ? "White" : "Black") · Partner \(SparringLevel.label(band))"
+        (OpeningCourse.course(course).map { "\($0.name) · " } ?? "") + "Move \(moveNumber) · You play \(userColor == .white ? "White" : "Black") · Partner \(SparringLevel.label(band))"
     }
 
     /// Replays the moves from the start. Nil if any of them doesn't fit.

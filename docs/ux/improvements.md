@@ -2,9 +2,20 @@
 
 The app teaches well inside a lesson or puzzle. It is weaker between things: what to do next, what happens after a game, and what survives when someone leaves a screen. The highest-value work is making sure nothing the person did is lost, then joining Learn, Train and Games into one daily loop.
 
-**How to read this.** Evidence comes from reading the code (commit `e941131` plus uncommitted changes, 19 December 2026). No usage data exists yet, so impact is a judgment, not a measurement. The measures named here are defined in [tracking.md](/Users/hitesh/projects/outpost/docs/ux/tracking.md). The flows are in [flows.md](/Users/hitesh/projects/outpost/docs/ux/flows.md).
+**How to read this.** Evidence comes from reading the code (commit `e941131` plus uncommitted changes, 19 December 2026). No usage data exists yet, so impact is a judgment, not a measurement. The measures named here are defined in [tracking.md](tracking.md). The flows are in [flows.md](flows.md).
 
-**Already fixed (20 December 2026, uncommitted), so skip these parts below:** the username is kept after a reset and the app opens on Learn (#1), closing an unfinished sparring game asks first (#1, it still isn't saved), an invalid username is explained everywhere (#5), a failed share keeps its error (#6), and stat tiles and path rows work at large text sizes (#12).
+**Done so far (22 December 2026).** The problem descriptions below are kept as they were written, so line links may have moved.
+
+| # | What is done | What is left |
+|---|---|---|
+| 1 | All of it | |
+| 2 | All of it | |
+| 3 | Mistakes from new games go into the Daily mix by themselves (a setting, on by default), "Save for practice" can be undone, analyzed games count for the streak | "Practice these positions" exists after opening games only |
+| 4 | All of it: the Today card on Learn | |
+| 5 | An invalid username is explained everywhere | The rest |
+| 6 | A failed share keeps its error | The rest |
+| 10 | Partner levels are matched from chess.com to Lichess ratings | Rematch, and a start level for people without a rating |
+| 12 | Stat tiles and path rows work at large text sizes | Contrast and motion |
 
 **Effort:** S is up to about 2 developer days, M about a week, L two weeks or more.
 
@@ -31,10 +42,10 @@ The app teaches well inside a lesson or puzzle. It is weaker between things: wha
 
 **Evidence**
 
-- A sparring game is only saved from [Review with Stockfish](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:530). [Done](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:478), the close button and quitting the app all discard it. Close has no confirmation, although Resign does.
-- Finishing onboarding after a reset [saves an empty username](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:168) over the one that was [deliberately kept](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:480). The same happens to a profile shared in before page 3 is open.
-- Re-analyzing [deletes the saved analysis](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:252) before the new one exists.
-- If `state.json` can't be read, the app [starts fresh](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:123) and the next save replaces the file. Games already [keep a copy](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:139) in the same situation.
+- A sparring game is only saved from [Review with Stockfish](../../Outpost/Sources/Sparring/SparringView.swift#L530). [Done](../../Outpost/Sources/Sparring/SparringView.swift#L478), the close button and quitting the app all discard it. Close has no confirmation, although Resign does.
+- Finishing onboarding after a reset [saves an empty username](../../Outpost/Sources/Onboarding/OnboardingView.swift#L168) over the one that was [deliberately kept](../../Outpost/Sources/Model/Store.swift#L480). The same happens to a profile shared in before page 3 is open.
+- Re-analyzing [deletes the saved analysis](../../Outpost/Sources/Games/GameReviewView.swift#L252) before the new one exists.
+- If `state.json` can't be read, the app [starts fresh](../../Outpost/Sources/Model/Store.swift#L123) and the next save replaces the file. Games already [keep a copy](../../Outpost/Sources/Games/GamesStore.swift#L139) in the same situation.
 
 **Change**
 
@@ -44,7 +55,7 @@ The app teaches well inside a lesson or puzzle. It is weaker between things: wha
 4. Keep the old analysis on screen until the new one succeeds.
 5. Copy an unreadable `state.json` aside before continuing.
 
-**Done (20 December 2026, uncommitted).** Items 1 and 3. A sparring game is saved after every move and can be resumed from the sparring row, and every finished game goes to Games. Item 2 is no longer needed: closing keeps the game, so nothing is asked. Items 4 and 5 are still open.
+**Done (22 December 2026).** A sparring game is saved after every move and can be resumed from the sparring row, and every finished game goes to Games. Item 2 is no longer needed: closing keeps the game, so nothing is asked. The old analysis stays until the new one succeeds, and a file that can't be read is set aside, never overwritten.
 
 **Expected impact.** More sparring games reviewed, and fewer moments that make the app feel unsafe. Watch `sparring_abandoned` and the share of finished games that are reviewed.
 
@@ -58,10 +69,10 @@ The app teaches well inside a lesson or puzzle. It is weaker between things: wha
 
 **Evidence**
 
-- Only practice offers [Keep going](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleSessionView.swift:442). Daily mix, test-out and coach sessions offer only Done.
-- The store already reports [the newly unlocked unit](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:401), and nothing displays it.
-- The unit page says "Get 8 of 10 clean to reach Solid". The code also needs [12 attempts](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:42), and a session is 10 puzzles. A perfect first session therefore ends without reaching Solid or explaining why.
-- After the rules lesson, the app names the next step but only offers [Done](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/RulesLessonView.swift:134).
+- Only practice offers [Keep going](../../Outpost/Sources/Puzzles/PuzzleSessionView.swift#L442). Daily mix, test-out and coach sessions offer only Done.
+- The store already reports [the newly unlocked unit](../../Outpost/Sources/Model/Store.swift#L401), and nothing displays it.
+- The unit page says "Get 8 of 10 clean to reach Solid". The code also needs [12 attempts](../../Outpost/Sources/Model/Store.swift#L42), and a session is 10 puzzles. A perfect first session therefore ends without reaching Solid or explaining why.
+- After the rules lesson, the app names the next step but only offers [Done](../../Outpost/Sources/Learn/RulesLessonView.swift#L134).
 
 **Change.** Make the main button on each summary the next useful step, with Done second:
 
@@ -88,23 +99,23 @@ Either remove the 12-attempt rule or show it. Showing a counter is the safer fir
 
 **Evidence**
 
-- [Practice this](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:619) doesn't start practice. It files the position, then turns into a disabled "Added" with no mention of Train or the Daily mix.
+- [Practice this](../../Outpost/Sources/Games/GameReviewView.swift#L619) doesn't start practice. It files the position, then turns into a disabled "Added" with no mention of Train or the Daily mix.
 - A review ends after the last key moment card. There is no summary or follow-up.
-- In Coach Insights, opening Your mistakes [saves the same kind of position](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:46) without saying so. One screen asks and the other doesn't.
-- Reviews and sparring don't count towards the streak. [logActivity](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:444) is only called for puzzles and lessons.
+- In Coach Insights, opening Your mistakes [saves the same kind of position](../../Outpost/Sources/Games/CoachInsightsView.swift#L46) without saying so. One screen asks and the other doesn't.
+- Reviews and sparring don't count towards the streak. [logActivity](../../Outpost/Sources/Model/Store.swift#L444) is only called for puzzles and lessons.
 
 **Change**
 
 1. Replace the per-card button with one action under the key moments: "Practice these 3 positions". It starts a session at once and saves them for review.
 2. Keep a small "Save for later" on each card, with the confirmation "Saved. It will be in your next Daily mix", and allow undo.
-3. Store and show where a position came from. [personalSource](/Users/hitesh/projects/outpost/Outpost/Sources/Model/AppState.swift:215) is already written but never read, so a solved position could link back to its game.
+3. Store and show where a position came from. [personalSource](../../Outpost/Sources/Model/AppState.swift#L215) is already written but never read, so a solved position could link back to its game.
 4. Count a finished sparring game or a reviewed game as activity for the day.
 
 **Expected impact.** Clear rise in the share of reviews that lead to practice, which is the link that makes play feed learning.
 
 **Effort:** M.
 
-**Risks.** Many saved positions could crowd out other work. The mix already limits reviews to [half](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:299). Add a cap per game too. Counting games as activity changes what a streak means, so explain it once.
+**Risks.** Many saved positions could crowd out other work. The mix already limits reviews to [half](../../Outpost/Sources/Model/Store.swift#L299). Add a cap per game too. Counting games as activity changes what a streak means, so explain it once.
 
 ## 4. Show one plan for today
 
@@ -112,10 +123,10 @@ Either remove the 12-attempt rule or show it. Showing a counter is the safer fir
 
 **Evidence**
 
-- Learn has [Up next](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:118), Train has [Daily mix](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:140) and [Focus from your games](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:505), and Insights has [Next for you](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:265). All four compete.
+- Learn has [Up next](../../Outpost/Sources/Learn/LearnView.swift#L118), Train has [Daily mix](../../Outpost/Sources/Train/TrainView.swift#L140) and [Focus from your games](../../Outpost/Sources/Games/CoachInsightsView.swift#L505), and Insights has [Next for you](../../Outpost/Sources/Games/CoachInsightsView.swift#L265). All four compete.
 - The same weak spot can be the main card in Learn, a row in Train and part of the mix.
 - The default tab is Learn, so due reviews are only hinted at by a dot on another tab.
-- Someone who plays regularly sees an empty Train tab on the first day, because unlocked units [don't count as practiced](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:200) until they do a lesson.
+- Someone who plays regularly sees an empty Train tab on the first day, because unlocked units [don't count as practiced](../../Outpost/Sources/Model/Store.swift#L200) until they do a lesson.
 
 **Change.** Put a Today card at the top of Learn with up to three steps, chosen from what exists:
 
@@ -137,9 +148,9 @@ Each step ticks off, and finishing two of the three counts as a full day. Build 
 
 **Evidence**
 
-- Starting rating comes only from the [self-described level](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:240). It can't be changed later without a full reset.
-- Page 3 [replaces Back with Skip](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:151).
-- An invalid name is dropped silently here, does nothing on Save in [You](/Users/hitesh/projects/outpost/Outpost/Sources/You/YouView.swift:124), and disables Save in [Games](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesView.swift:206). That is three behaviors for one mistake.
+- Starting rating comes only from the [self-described level](../../Outpost/Sources/Model/Store.swift#L240). It can't be changed later without a full reset.
+- Page 3 [replaces Back with Skip](../../Outpost/Sources/Onboarding/OnboardingView.swift#L151).
+- An invalid name is dropped silently here, does nothing on Save in [You](../../Outpost/Sources/You/YouView.swift#L124), and disables Save in [Games](../../Outpost/Sources/Games/GamesView.swift#L206). That is three behaviors for one mistake.
 - A name that doesn't exist is only reported in Games, after a fetch.
 
 **Change**
@@ -162,12 +173,12 @@ Each step ticks off, and finishing two of the three counts as a full day. Build 
 
 **Evidence**
 
-- When a shared game fails to import, [the error is set](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:447) and then [cleared](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:205) by the refresh that runs next. Permanent failures are also removed from the inbox, so the share vanishes.
+- When a shared game fails to import, [the error is set](../../Outpost/Sources/Games/GamesStore.swift#L447) and then [cleared](../../Outpost/Sources/Games/GamesStore.swift#L205) by the refresh that runs next. Permanent failures are also removed from the inbox, so the share vanishes.
 - Errors appear only in the Games tab, with no Retry button.
-- A pasted game with unfamiliar names [assumes the person was White](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:577). The doubt is saved but never shown.
-- [Removed](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:274) chess.com games return when that month is fetched again.
-- A single analysis belongs to the review screen and [stops when it closes](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:67). Batch analysis survives moving around the app.
-- In a batch, a game that fails is [skipped without a message](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:377).
+- A pasted game with unfamiliar names [assumes the person was White](../../Outpost/Sources/Games/GamesStore.swift#L577). The doubt is saved but never shown.
+- [Removed](../../Outpost/Sources/Games/GamesStore.swift#L274) chess.com games return when that month is fetched again.
+- A single analysis belongs to the review screen and [stops when it closes](../../Outpost/Sources/Games/GameReviewView.swift#L67). Batch analysis survives moving around the app.
+- In a batch, a game that fails is [skipped without a message](../../Outpost/Sources/Games/GamesStore.swift#L377).
 - The speed test can run during a batch on the same engine, which makes the phone look slower than it is.
 
 **Change**
@@ -189,7 +200,7 @@ Each step ticks off, and finishing two of the three counts as a full day. Build 
 
 **Problem.** Someone using VoiceOver can't play a move, so lessons, puzzles and sparring can't be completed.
 
-**Evidence.** [BoardView](/Users/hitesh/projects/outpost/Outpost/Sources/Board/BoardView.swift:61) hides all its contents and presents one element called "Chess board". Moves only work through a [drag gesture](/Users/hitesh/projects/outpost/Outpost/Sources/Board/BoardView.swift:259). The promotion choices are inside the same hidden area. Nothing announces the opponent's move, and the new game banner disappears after 8 seconds.
+**Evidence.** [BoardView](../../Outpost/Sources/Board/BoardView.swift#L61) hides all its contents and presents one element called "Chess board". Moves only work through a [drag gesture](../../Outpost/Sources/Board/BoardView.swift#L259). The promotion choices are inside the same hidden area. Nothing announces the opponent's move, and the new game banner disappears after 8 seconds.
 
 **Change**
 
@@ -203,7 +214,7 @@ Each step ticks off, and finishing two of the three counts as a full day. Build 
 
 **Effort:** L.
 
-**Risks.** Sixty-four elements on every small board would be exhausting, so give [mini boards](/Users/hitesh/projects/outpost/Outpost/Sources/Board/BoardView.swift:299) a one-sentence description instead. Test with VoiceOver users before calling it finished.
+**Risks.** Sixty-four elements on every small board would be exhausting, so give [mini boards](../../Outpost/Sources/Board/BoardView.swift#L299) a one-sentence description instead. Test with VoiceOver users before calling it finished.
 
 ## 8. Use one plain set of words
 
@@ -213,10 +224,10 @@ Each step ticks off, and finishing two of the three counts as a full day. Build 
 
 | Today | Why it confuses | Use instead |
 |---|---|---|
-| "Solid" for level 3, "mastered" in [Learn](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:209), "Completed" for the section | Mastered is also the name of [level 4](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/Curriculum.swift:252) | "Solid" everywhere for level 3 |
-| "Solid session" in the [summary](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleSessionView.swift:461) | Sounds like reaching Solid | "Good session" |
+| "Solid" for level 3, "mastered" in [Learn](../../Outpost/Sources/Learn/LearnView.swift#L209), "Completed" for the section | Mastered is also the name of [level 4](../../Outpost/Sources/Learn/Curriculum.swift#L252) | "Solid" everywhere for level 3 |
+| "Solid session" in the [summary](../../Outpost/Sources/Puzzles/PuzzleSessionView.swift#L461) | Sounds like reaching Solid | "Good session" |
 | "Surprise check-up", "Check-up due", "Slipped on a check-up" | Check-ups are explained only by hints on the unit page. The last label also shows when the slip came from practice | "Memory check", explained in one line the first time |
-| [Expert: "a week on"](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/Curriculum.swift:259) | The waits are 20 hours, then 3 days | "still recall it days later", or lengthen the wait |
+| [Expert: "a week on"](../../Outpost/Sources/Learn/Curriculum.swift#L259) | The waits are 20 hours, then 3 days | "still recall it days later", or lengthen the wait |
 | "Clean" | Never defined | "First try, no hints" |
 | "Puzzle rating" and "Unit rating" | Different numbers, similar names | Show puzzle rating only. Keep unit rating under Stats |
 | "Maia", "Sparring" and "Partner" | Maia is only credited at the bottom of You | "Practice partner", with Maia named in About |
@@ -237,7 +248,7 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 
 **Problem.** The coach can send someone to a unit that Learn still shows as locked. Their work there is never mixed into daily practice.
 
-**Evidence.** [learnSession](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:36) and the key moment [Train button](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:425) don't check for a lock. [completeLesson](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:204) unlocks nothing for normal units. [isUnlocked](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:170) only looks at the saved list and the previous unit, so the unit stays locked even at level 3, and [practicedUnits](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:200) leaves it out. For a beginner, Rook endgames is last on the path, so the mismatch can last for months.
+**Evidence.** [learnSession](../../Outpost/Sources/Games/CoachInsightsView.swift#L36) and the key moment [Train button](../../Outpost/Sources/Games/GameReviewView.swift#L425) don't check for a lock. [completeLesson](../../Outpost/Sources/Model/Store.swift#L204) unlocks nothing for normal units. [isUnlocked](../../Outpost/Sources/Model/Store.swift#L170) only looks at the saved list and the previous unit, so the unit stays locked even at level 3, and [practicedUnits](../../Outpost/Sources/Model/Store.swift#L200) leaves it out. For a beginner, Rook endgames is last on the path, so the mismatch can last for months.
 
 **Change.** Unlock a unit when its lesson is started from the coach or a key moment, and label it in Learn: "Opened from your games". If the unit is far above the person's level, offer an earlier one with the reason.
 
@@ -253,10 +264,10 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 
 **Evidence**
 
-- Without a chess.com rating, the partner defaults to [1200](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:270), even for someone who just chose Never played. The [card](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:566) promises "at your level".
-- The result card has Review and Done, and [Done returns to setup](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:478).
+- Without a chess.com rating, the partner defaults to [1200](../../Outpost/Sources/Sparring/SparringView.swift#L270), even for someone who just chose Never played. The [card](../../Outpost/Sources/Sparring/SparringView.swift#L566) promises "at your level".
+- The result card has Review and Done, and [Done returns to setup](../../Outpost/Sources/Sparring/SparringView.swift#L478).
 - Games lists sparring games but can't start one.
-- If the model fails to load once, it [won't be tried again](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/MaiaEngine.swift:30) until the app restarts, and the game screen offers only Close.
+- If the model fails to load once, it [won't be tried again](../../Outpost/Sources/Sparring/MaiaEngine.swift#L30) until the app restarts, and the game screen offers only Close.
 
 **Change**
 
@@ -281,9 +292,9 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 | Place | Label | What it uses |
 |---|---|---|
 | Review | Practice this | Saves one position |
-| Train | [From your games](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:85) | Saved positions |
-| Train | [Focus from your games](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:514) | One coach recommendation |
-| Coach Insights | [Your mistakes](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:240) | Key moments, saved or not |
+| Train | [From your games](../../Outpost/Sources/Train/TrainView.swift#L85) | Saved positions |
+| Train | [Focus from your games](../../Outpost/Sources/Games/CoachInsightsView.swift#L514) | One coach recommendation |
+| Coach Insights | [Your mistakes](../../Outpost/Sources/Games/CoachInsightsView.swift#L240) | Key moments, saved or not |
 | Daily mix | No label until opened | Saved positions that are due |
 
 **Change.** Make one "From your games" block in Train, with the top recommendation first and all positions second. Fill it automatically from analyzed games, so saving is optional. Let Coach Insights explain and link to that block instead of running its own version.
@@ -298,7 +309,7 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 
 **Problem.** Important labels are hard to read in light mode, and larger text sizes will be cut off in places.
 
-**Evidence.** Contrast was calculated from the colors in [Theme](/Users/hitesh/projects/outpost/Outpost/Sources/Shared/Theme.swift:13). The usual target for normal text is 4.5 to 1.
+**Evidence.** Contrast was calculated from the colors in [Theme](../../Outpost/Sources/Shared/Theme.swift#L13). The usual target for normal text is 4.5 to 1.
 
 | Use | Contrast on white |
 |---|---|
@@ -307,9 +318,9 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 | "Weak spot", and white on the orange "Fix it" button | 2.20 |
 | Gold | 1.85 |
 
-- Path rows are [fixed at 66 points](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:284) high, so large text can clip.
-- Every board runs a [repeating animation](/Users/hitesh/projects/outpost/Outpost/Sources/Board/BoardView.swift:59), and nothing in the code checks Reduce Motion.
-- Close buttons are [34 points](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleSessionView.swift:204), below the 44 points Apple recommends for touch.
+- Path rows are [fixed at 66 points](../../Outpost/Sources/Learn/LearnView.swift#L284) high, so large text can clip.
+- Every board runs a [repeating animation](../../Outpost/Sources/Board/BoardView.swift#L59), and nothing in the code checks Reduce Motion.
+- Close buttons are [34 points](../../Outpost/Sources/Puzzles/PuzzleSessionView.swift#L204), below the 44 points Apple recommends for touch.
 
 **Change.** Darken text colors in light mode while keeping the current shades for fills. Let rows grow. Stack the three Train tiles at large sizes. Respect Reduce Motion. Enlarge touch areas without changing the look.
 
@@ -323,7 +334,7 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 
 **Problem.** Being interrupted near the end of a lesson costs the whole lesson. It is worst for beginners, whose first lesson is the longest.
 
-**Evidence.** Lesson and drill steps are [held in memory](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LessonFlowView.swift:42). The rules lesson has [11 drills](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/RulesLessonView.swift:15) and saves only at the end. [drillsDone](/Users/hitesh/projects/outpost/Outpost/Sources/Model/AppState.swift:221) exists in saved state but nothing uses it.
+**Evidence.** Lesson and drill steps are [held in memory](../../Outpost/Sources/Learn/LessonFlowView.swift#L42). The rules lesson has [11 drills](../../Outpost/Sources/Learn/RulesLessonView.swift#L15) and saves only at the end. [drillsDone](../../Outpost/Sources/Model/AppState.swift#L221) exists in saved state but nothing uses it.
 
 **Change.** Save the furthest step per unit. Reopen there with a "Start over" option, and make the card say "Continue lesson, 3 of 6". For the rules lesson, save each drill and offer a break after the six pieces.
 
@@ -337,7 +348,7 @@ Also show the level name beside the dots, so the dots don't need a legend hidden
 
 **Problem.** Check-ups and reviews depend on the person coming back at the right time, and nothing outside the app tells them.
 
-**Evidence.** The app schedules check-ups after [20 hours](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:26) and [3 days](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:27), and reviews from 1 to 35 days. The code has no notifications and no widget. The only signal is a dot on the Train tab, inside the app.
+**Evidence.** The app schedules check-ups after [20 hours](../../Outpost/Sources/Model/Store.swift#L26) and [3 days](../../Outpost/Sources/Model/Store.swift#L27), and reviews from 1 to 35 days. The code has no notifications and no widget. The only signal is a dot on the Train tab, inside the app.
 
 **Change.** After the second completed mix, offer "Remind me when something is due" and ask for a time. Send at most one a day, only when something is due, and name it: "3 reviews and a memory check, about 4 minutes". Schedule it on the phone. Consider a Home Screen widget later.
 
@@ -354,7 +365,7 @@ Order follows three rules: stop losing work first, build links before the screen
 | Step | What to do | Why now | Effort |
 |---|---|---|---|
 | 1 | **Protect the person's work** (#1), with the small fixes from #6: failed shares, unknown side and removed games | Losing a game or getting wrong advice undoes everything else | M |
-| 2 | **Add on-device event recording** for lessons, sessions, sparring and analysis, from the [tracking plan](/Users/hitesh/projects/outpost/docs/ux/tracking.md) | Gives a baseline before the larger changes | S |
+| 2 | **Add on-device event recording** for lessons, sessions, sparring and analysis, from the [tracking plan](tracking.md) | Gives a baseline before the larger changes | S |
 | 3 | **Better endings and plain words** (#2, #8), with coach unlocks (#9) | Small, visible, and needed by the steps below | M |
 | 4 | **Close the loop from game to practice** (#3) and fix sparring level and rematch (#10) | Makes playing feed learning | M |
 | 5 | **Today plan** (#4), merging the own-game entry points (#11) | Works only once the links from steps 3 and 4 exist | L |

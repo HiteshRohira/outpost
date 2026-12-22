@@ -3,6 +3,7 @@ import Charts
 
 struct YouView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @State private var confirmReset = false
     @State private var showLegend = false
     @State private var showSkillMap = false
@@ -70,6 +71,17 @@ struct YouView: View {
                     Text("chess.com")
                 }
 
+                Section {
+                    Toggle("Turn my games into practice", isOn: Binding(get: { store.state.settings.autoPractice }, set: { on in
+                        store.state.settings.autoPractice = on
+                        if on { AutoPractice.run(store: store, games: games) }
+                    }))
+                } header: {
+                    Text("Games")
+                } footer: {
+                    Text("Analyzes your new games on this phone and adds your biggest mistakes to the Daily mix. Pauses in Low Power Mode.")
+                }
+
                 Section("Settings") {
                     NavigationLink {
                         AppearanceView()
@@ -105,7 +117,7 @@ struct YouView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Outpost \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                        Text("Puzzles from the Lichess database (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
+                        Text("Puzzles and opening data from Lichess (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)

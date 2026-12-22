@@ -2,7 +2,7 @@
 
 What a person can do in the app today, step by step, with the states they can land in and where the result is stored.
 
-**Basis.** Read from the source on 19 December 2026: commit `e941131` plus the uncommitted changes in the working tree at that time. Nothing here was checked by running the app. Line numbers will drift as the code changes. Problems are marked **Gap** and link to the matching item in [improvements.md](/Users/hitesh/projects/outpost/docs/ux/improvements.md).
+**Basis.** Read from the source on 19 December 2026: commit `e941131` plus the uncommitted changes in the working tree at that time. Nothing here was checked by running the app. Line numbers will drift as the code changes. Problems are marked **Gap** and link to the matching item in [improvements.md](improvements.md).
 
 **Contents**
 
@@ -19,7 +19,7 @@ What a person can do in the app today, step by step, with the states they can la
 
 ## 1. Navigation map
 
-The app has one gate (onboarding) and four tabs. [RootView](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:51) chooses between them using the saved `onboarded` flag. [MainTabs](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:76) holds the tabs, and a small [Router](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:44) carries cross-tab jumps.
+The app has one gate (onboarding) and four tabs. [RootView](../../Outpost/Sources/OutpostApp.swift#L51) chooses between them using the saved `onboarded` flag. [MainTabs](../../Outpost/Sources/OutpostApp.swift#L76) holds the tabs, and a small [Router](../../Outpost/Sources/OutpostApp.swift#L44) carries cross-tab jumps.
 
 ```mermaid
 flowchart TD
@@ -68,12 +68,12 @@ flowchart TD
 
 | Cross-tab jump | Code | Notes |
 |---|---|---|
-| New game banner to review | [banner action](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:100) | Shows for [8 seconds](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:145), then goes away |
-| Sparring to review | [openPendingReview](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:540) | Waits for the sheet to close before switching tabs |
-| Train to Coach Insights | [openInsights](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:62) | Pushes onto the Games stack, so Back leads to Games, not Train |
-| Empty Train to Learn | [Go to Learn](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:38) | Switches tab only |
+| New game banner to review | [banner action](../../Outpost/Sources/OutpostApp.swift#L100) | Shows for [8 seconds](../../Outpost/Sources/OutpostApp.swift#L145), then goes away |
+| Sparring to review | [openPendingReview](../../Outpost/Sources/Sparring/SparringView.swift#L540) | Waits for the sheet to close before switching tabs |
+| Train to Coach Insights | [openInsights](../../Outpost/Sources/Train/TrainView.swift#L62) | Pushes onto the Games stack, so Back leads to Games, not Train |
+| Empty Train to Learn | [Go to Learn](../../Outpost/Sources/Train/TrainView.swift#L38) | Switches tab only |
 
-The Train tab shows a dot when [reviews or check-ups are due](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:89) and fewer than 12 mix puzzles are done today. No other tab has a badge. An `outpost://` URL scheme is declared, but [onOpenURL](/Users/hitesh/projects/outpost/Outpost/Sources/OutpostApp.swift:70) only handles pack files, so there are no deep links.
+The Train tab shows a dot when [reviews or check-ups are due](../../Outpost/Sources/OutpostApp.swift#L89) and fewer than 12 mix puzzles are done today. No other tab has a badge. An `outpost://` URL scheme is declared, but [onOpenURL](../../Outpost/Sources/OutpostApp.swift#L70) only handles pack files, so there are no deep links.
 
 ## 2. First launch and onboarding
 
@@ -102,10 +102,10 @@ flowchart TD
 
 | Step | What happens | Code |
 |---|---|---|
-| Welcome | Headline and Continue | [welcome](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:51) |
-| Experience | Continue is disabled until one is picked | [levels](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:11) |
-| Username | Accepts a name, `@name` or profile link. Short share links are resolved over the network | [usernamePage](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:122), [normalize](/Users/hitesh/projects/outpost/Outpost/Sources/Shared/ChessComUsernameField.swift:59) |
-| Finish | Sets rating, unlocked units, username and `onboarded` | [finish](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:166), [applyOnboarding](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:238) |
+| Welcome | Headline and Continue | [welcome](../../Outpost/Sources/Onboarding/OnboardingView.swift#L51) |
+| Experience | Continue is disabled until one is picked | [levels](../../Outpost/Sources/Onboarding/OnboardingView.swift#L11) |
+| Username | Accepts a name, `@name` or profile link. Short share links are resolved over the network | [usernamePage](../../Outpost/Sources/Onboarding/OnboardingView.swift#L122), [normalize](../../Outpost/Sources/Shared/ChessComUsernameField.swift#L59) |
+| Finish | Sets rating, unlocked units, username and `onboarded` | [finish](../../Outpost/Sources/Onboarding/OnboardingView.swift#L166), [applyOnboarding](../../Outpost/Sources/Model/Store.swift#L238) |
 
 **Decisions:** experience level (changes rating, unlocks and the first recommended unit) and whether to add a username.
 
@@ -120,7 +120,7 @@ flowchart TD
 **Gaps**
 
 - Page 3 offers Skip in place of Back, so the experience choice can't be corrected. It can't be changed later except by a full reset. ([#5](improvements.md#5-make-onboarding-prove-its-value-and-check-its-inputs))
-- A username already in settings is wiped, because the page starts with an empty field and [finish](/Users/hitesh/projects/outpost/Outpost/Sources/Onboarding/OnboardingView.swift:168) saves it. This affects anyone who resets, or who shares a profile before reaching page 3. ([#1](improvements.md#1-stop-losing-the-users-games-settings-and-results))
+- A username already in settings is wiped, because the page starts with an empty field and [finish](../../Outpost/Sources/Onboarding/OnboardingView.swift#L168) saves it. This affects anyone who resets, or who shares a profile before reaching page 3. ([#1](improvements.md#1-stop-losing-the-users-games-settings-and-results))
 - After a reset the router still points at You, so the person lands there rather than on Learn.
 - Nothing is fetched at this point. Games load when the Games tab is first shown or when the app next becomes active.
 
@@ -152,9 +152,9 @@ flowchart TD
     LK -- "No" --> RP["Replay lesson, if done"]
 ```
 
-There are 22 units in 5 stages, defined in [Curriculum](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/Curriculum.swift:44). [nextUnit](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:176) puts weak spots first, then the first open unit at or after the experience starting point. A unit unlocks when the one before it [reaches level 3](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:173), or when it is unlocked by onboarding or a test-out.
+There are 22 units in 5 stages, defined in [Curriculum](../../Outpost/Sources/Learn/Curriculum.swift#L44). [nextUnit](../../Outpost/Sources/Model/Store.swift#L176) puts weak spots first, then the first open unit at or after the experience starting point. A unit unlocks when the one before it [reaches level 3](../../Outpost/Sources/Model/Store.swift#L173), or when it is unlocked by onboarding or a test-out.
 
-Units at level 3 or above without a weak spot move into a collapsed [Completed section](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:193).
+Units at level 3 or above without a weak spot move into a collapsed [Completed section](../../Outpost/Sources/Learn/LearnView.swift#L193).
 
 ### 3.2 Unit levels
 
@@ -172,13 +172,13 @@ flowchart LR
     W -- "Same rule as reaching Solid" --> L3
 ```
 
-The rules are in [applyPractice](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:33) and [applyCheck](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:73). Two of 4 clean on a check-up changes nothing and the check-up is tried again later. The rules unit skips the ladder and goes straight to level 3.
+The rules are in [applyPractice](../../Outpost/Sources/Model/Store.swift#L33) and [applyCheck](../../Outpost/Sources/Model/Store.swift#L73). Two of 4 clean on a check-up changes nothing and the check-up is tried again later. The rules unit skips the ladder and goes straight to level 3.
 
 **Gaps**
 
-- The unit page says ["Get 8 of 10 clean"](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:396), but the code also needs [12 attempts](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:42). A first session of 10 perfect puzzles can't reach Solid. ([#2](improvements.md#2-give-every-session-a-clear-ending-and-next-step))
-- Learn counts level 3 units as ["mastered"](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:209), but Mastered is the name of level 4. ([#8](improvements.md#8-use-one-plain-set-of-words))
-- ["Check-up due"](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:269) only applies to levels 3 and 4, and those units are now inside the collapsed section, so the label is usually hidden.
+- The unit page says ["Get 8 of 10 clean"](../../Outpost/Sources/Learn/LearnView.swift#L396), but the code also needs [12 attempts](../../Outpost/Sources/Model/Store.swift#L42). A first session of 10 perfect puzzles can't reach Solid. ([#2](improvements.md#2-give-every-session-a-clear-ending-and-next-step))
+- Learn counts level 3 units as ["mastered"](../../Outpost/Sources/Learn/LearnView.swift#L209), but Mastered is the name of level 4. ([#8](improvements.md#8-use-one-plain-set-of-words))
+- ["Check-up due"](../../Outpost/Sources/Learn/LearnView.swift#L269) only applies to levels 3 and 4, and those units are now inside the collapsed section, so the label is usually hidden.
 
 ### 3.3 Lesson
 
@@ -197,28 +197,28 @@ flowchart LR
     D -. "Close" .-> H
 ```
 
-- Steps come from [LessonFlowView.steps](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LessonFlowView.swift:64). The lesson counts as done when the person [reaches the last step](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LessonFlowView.swift:113).
+- Steps come from [LessonFlowView.steps](../../Outpost/Sources/Learn/LessonFlowView.swift#L64). The lesson counts as done when the person [reaches the last step](../../Outpost/Sources/Learn/LessonFlowView.swift#L113).
 - Guided puzzles start with a coaching question and show more help after a wrong move. They don't affect rating or level.
 - **Gap:** the step is kept in memory only. Closing on the last puzzle means starting over, and the card still says Start lesson. ([#13](improvements.md#13-let-lessons-resume))
 
 ### 3.4 Rules lesson
 
-For people who picked Never played. An intro, then 11 drills on a real board: rook, bishop, queen, knight, king, pawn, check, checkmate, castling, en passant and promotion. Each asks the person to [collect stars](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/RulesLessonView.swift:223).
+For people who picked Never played. An intro, then 11 drills on a real board: rook, bishop, queen, knight, king, pawn, check, checkmate, castling, en passant and promotion. Each asks the person to [collect stars](../../Outpost/Sources/Learn/RulesLessonView.swift#L223).
 
 - **Retry:** piece drills have a Reset button. In rule drills a wrong move shakes and is undone.
-- **Exit:** "You know the rules. Next: your first checkmates", with only a [Done](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/RulesLessonView.swift:134) button.
+- **Exit:** "You know the rules. Next: your first checkmates", with only a [Done](../../Outpost/Sources/Learn/RulesLessonView.swift#L134) button.
 - **Gap:** all 11 drills have to be finished in one sitting. There is no partial saving.
 
 ### 3.5 Practice and test-out
 
 Both use the shared puzzle session.
 
-- **Practice:** [10 puzzles](/Users/hitesh/projects/outpost/Outpost/Sources/Learn/LearnView.swift:111), each chosen after the last result, aiming for about 85 percent success.
-- **Test-out:** 3 puzzles, slightly harder. All 3 must be clean. Passing unlocks this unit and the next one through [applyTestOut](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:219). After a miss the remaining puzzles still run even though the result is already decided.
+- **Practice:** [10 puzzles](../../Outpost/Sources/Learn/LearnView.swift#L111), each chosen after the last result, aiming for about 85 percent success.
+- **Test-out:** 3 puzzles, slightly harder. All 3 must be clean. Passing unlocks this unit and the next one through [applyTestOut](../../Outpost/Sources/Model/Store.swift#L219). After a miss the remaining puzzles still run even though the result is already decided.
 
 ## 4. Puzzle sessions (shared)
 
-[PuzzleSessionView](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleSessionView.swift:21) runs practice, test-out, Daily mix, coach sessions and personal positions.
+[PuzzleSessionView](../../Outpost/Sources/Puzzles/PuzzleSessionView.swift#L21) runs practice, test-out, Daily mix, coach sessions and personal positions.
 
 ```mermaid
 flowchart TD
@@ -250,21 +250,21 @@ flowchart TD
 | Assisted | Hint used | Quarter credit, puzzle returns for review |
 | Failed | Any wrong move, then solved | No credit, puzzle returns for review |
 
-Scoring is in [PuzzleController.score](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleController.swift:43), and every result goes through [Store.record](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:353). Reviews come back after [1, 3, 7, 16 and 35 days](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:29).
+Scoring is in [PuzzleController.score](../../Outpost/Sources/Puzzles/PuzzleController.swift#L43), and every result goes through [Store.record](../../Outpost/Sources/Model/Store.swift#L353). Reviews come back after [1, 3, 7, 16 and 35 days](../../Outpost/Sources/Model/Store.swift#L29).
 
 **States**
 
-- **Empty:** ["Nothing here right now"](/Users/hitesh/projects/outpost/Outpost/Sources/Puzzles/PuzzleSessionView.swift:52) with Close.
+- **Empty:** ["Nothing here right now"](../../Outpost/Sources/Puzzles/PuzzleSessionView.swift#L52) with Close.
 - **Saved as you go:** each solved puzzle is recorded at once. The position within the session is not kept.
 
 **Gaps**
 
-- A Daily mix, test-out or coach session ends with only Done. The store works out [which unit was unlocked](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:401), but no screen uses it. ([#2](improvements.md#2-give-every-session-a-clear-ending-and-next-step))
+- A Daily mix, test-out or coach session ends with only Done. The store works out [which unit was unlocked](../../Outpost/Sources/Model/Store.swift#L401), but no screen uses it. ([#2](improvements.md#2-give-every-session-a-clear-ending-and-next-step))
 - After a solve there is no way to replay the solution or see why a wrong move failed.
 
 ## 5. Train
 
-**Entry point:** the Train tab. All sections are in [TrainView](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:19).
+**Entry point:** the Train tab. All sections are in [TrainView](../../Outpost/Sources/Train/TrainView.swift#L19).
 
 ```mermaid
 flowchart TD
@@ -288,11 +288,11 @@ flowchart TD
 
 | Flow | Appears when | What it runs | Code |
 |---|---|---|---|
-| Daily mix | A tactics or endgame lesson is done (the rules lesson doesn't count), or something is due | Up to 12 a day. Themes are hidden until solved | [buildMix](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:296) |
-| Another round | 12 done today | 4 more puzzles | [mix size](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:41) |
-| Focus from your games | At least one analyzed game with a recommendation | The top coach recommendation | [CoachFocusRow](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:505) |
-| Weak spots | A unit has slipped | Easier puzzles first, then harder | [weak spots](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:67) |
-| From your games | At least one saved position | Due ones first, then others | [personalItems](/Users/hitesh/projects/outpost/Outpost/Sources/Train/TrainView.swift:129) |
+| Daily mix | A tactics or endgame lesson is done (the rules lesson doesn't count), or something is due | Up to 12 a day. Themes are hidden until solved | [buildMix](../../Outpost/Sources/Model/Store.swift#L296) |
+| Another round | 12 done today | 4 more puzzles | [mix size](../../Outpost/Sources/Train/TrainView.swift#L41) |
+| Focus from your games | At least one analyzed game with a recommendation | The top coach recommendation | [CoachFocusRow](../../Outpost/Sources/Games/CoachInsightsView.swift#L505) |
+| Weak spots | A unit has slipped | Easier puzzles first, then harder | [weak spots](../../Outpost/Sources/Train/TrainView.swift#L67) |
+| From your games | At least one saved position | Due ones first, then others | [personalItems](../../Outpost/Sources/Train/TrainView.swift#L129) |
 
 **Exits:** every session returns to Train. Only coach lessons can chain into practice.
 
@@ -304,7 +304,7 @@ flowchart TD
 
 ## 6. Sparring
 
-**Entry points:** Learn and Train. Both use the same [sparringSheet](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:551) modifier. Sparring was only in Train until recently. Games lists finished sparring games but has no way to start one.
+**Entry points:** Learn and Train. Both use the same [sparringSheet](../../Outpost/Sources/Sparring/SparringView.swift#L551) modifier. Sparring was only in Train until recently. Games lists finished sparring games but has no way to start one.
 
 ```mermaid
 flowchart TD
@@ -328,15 +328,15 @@ flowchart TD
 
 | Step | Detail | Code |
 |---|---|---|
-| Setup | 11 rating bands from Under 1100 to 2000+. Starts at the last used band, else the chess.com rating, else 1200 | [SparringSetupView](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:262) |
-| Play | Replies after a short human-like pause. No clock, no draw offer, unlimited take-backs | [scheduleReply](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:126) |
-| Result | Win, loss or draw, with the reason and move count | [bottomArea](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:459) |
-| Hand-off | Adds the game, closes the sheet, switches to Games, opens the review | [SparringSheet](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:511) |
+| Setup | 11 rating bands from Under 1100 to 2000+. Starts at the last used band, else the chess.com rating, else 1200 | [SparringSetupView](../../Outpost/Sources/Sparring/SparringView.swift#L262) |
+| Play | Replies after a short human-like pause. No clock, no draw offer, unlimited take-backs | [scheduleReply](../../Outpost/Sources/Sparring/SparringView.swift#L126) |
+| Result | Win, loss or draw, with the reason and move count | [bottomArea](../../Outpost/Sources/Sparring/SparringView.swift#L459) |
+| Hand-off | Adds the game, closes the sheet, switches to Games, opens the review | [SparringSheet](../../Outpost/Sources/Sparring/SparringView.swift#L511) |
 
 **States**
 
-- **Loading:** the model [warms up](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/SparringView.swift:352) while the person picks. The partner row shows a spinner while thinking.
-- **Error:** missing model disables Start. A failure during play leaves Close as the only action, and a failed load is [remembered until relaunch](/Users/hitesh/projects/outpost/Outpost/Sources/Sparring/MaiaEngine.swift:30).
+- **Loading:** the model [warms up](../../Outpost/Sources/Sparring/SparringView.swift#L352) while the person picks. The partner row shows a spinner while thinking.
+- **Error:** missing model disables Start. A failure during play leaves Close as the only action, and a failed load is [remembered until relaunch](../../Outpost/Sources/Sparring/MaiaEngine.swift#L30).
 - **Persistence:** only the last rating and side, in `UserDefaults`. The game itself lives in memory until Review is tapped.
 
 **Gaps**
@@ -373,11 +373,11 @@ flowchart TD
 
 | Path | Detail | Code |
 |---|---|---|
-| Sync | On becoming active, when Games appears, or pull to refresh. Automatic syncs wait [60 seconds](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:125) | [refresh](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:193) |
-| New game banner | Only the newest new game, and not on the first import | [detectNew](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:496) |
-| Paste | Text editor with a system Paste button | [PasteImportSheet](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesView.swift:224) |
-| Share | The extension saves the text, shows a tick, and closes. Without the App Group it copies to the clipboard | [handle](/Users/hitesh/projects/outpost/ShareExtension/ShareViewController.swift:89) |
-| Inbox | Network and missing-username failures stay for a retry. Others are dropped | [consumeInbox](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:427) |
+| Sync | On becoming active, when Games appears, or pull to refresh. Automatic syncs wait [60 seconds](../../Outpost/Sources/Games/GamesStore.swift#L125) | [refresh](../../Outpost/Sources/Games/GamesStore.swift#L193) |
+| New game banner | Only the newest new game, and not on the first import | [detectNew](../../Outpost/Sources/Games/GamesStore.swift#L496) |
+| Paste | Text editor with a system Paste button | [PasteImportSheet](../../Outpost/Sources/Games/GamesView.swift#L224) |
+| Share | The extension saves the text, shows a tick, and closes. Without the App Group it copies to the clipboard | [handle](../../ShareExtension/ShareViewController.swift#L89) |
+| Inbox | Network and missing-username failures stay for a retry. Others are dropped | [consumeInbox](../../Outpost/Sources/Games/GamesStore.swift#L427) |
 
 **States**
 
@@ -388,9 +388,9 @@ flowchart TD
 
 **Gaps** (all under [#6](improvements.md#6-make-imports-and-analysis-dependable))
 
-- A failed share sets the error, then the refresh that follows [clears it](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:205) on success. The person never learns the share failed.
-- A pasted PGN with unknown player names [assumes White](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:577). The uncertainty is stored but never shown, so accuracy, key moments and coach advice can describe the wrong player.
-- Removing a chess.com game is not remembered. The next time that month changes, it comes back through [merge](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:465).
+- A failed share sets the error, then the refresh that follows [clears it](../../Outpost/Sources/Games/GamesStore.swift#L205) on success. The person never learns the share failed.
+- A pasted PGN with unknown player names [assumes White](../../Outpost/Sources/Games/GamesStore.swift#L577). The uncertainty is stored but never shown, so accuracy, key moments and coach advice can describe the wrong player.
+- Removing a chess.com game is not remembered. The next time that month changes, it comes back through [merge](../../Outpost/Sources/Games/GamesStore.swift#L465).
 
 ### 7.2 Analysis and review
 
@@ -421,15 +421,15 @@ flowchart TD
 
 | Step | Detail | Code |
 |---|---|---|
-| Single analysis | Starts by itself when the review opens, at the level set in You | [analyzeIfNeeded](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:406) |
-| Batch | Up to [5 games](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:426) in order. Keeps running while the person uses other tabs. Each finished game is saved | [startBatchAnalysis](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:282) |
-| Key moments | The person's worst moves, up to [5](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameAnalyzer.swift:14) | [KeyMomentCard](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:556) |
-| Re-analyze | Offered when the current level is deeper than the saved one | [reviewMetaBar](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:230) |
+| Single analysis | Starts by itself when the review opens, at the level set in You | [analyzeIfNeeded](../../Outpost/Sources/Games/GameReviewView.swift#L406) |
+| Batch | Up to [5 games](../../Outpost/Sources/Games/CoachInsightsView.swift#L426) in order. Keeps running while the person uses other tabs. Each finished game is saved | [startBatchAnalysis](../../Outpost/Sources/Games/GamesStore.swift#L282) |
+| Key moments | The person's worst moves, up to [5](../../Outpost/Sources/Games/GameAnalyzer.swift#L14) | [KeyMomentCard](../../Outpost/Sources/Games/GameReviewView.swift#L556) |
+| Re-analyze | Offered when the current level is deeper than the saved one | [reviewMetaBar](../../Outpost/Sources/Games/GameReviewView.swift#L230) |
 
 **Gaps**
 
-- "Practice this" doesn't start practice. It saves the position, then shows a disabled ["Added"](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:619). Nothing says where it went. ([#3](improvements.md#3-turn-each-game-into-practice))
-- Re-analyze and Analyze again [delete the old result first](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GameReviewView.swift:252). If the new run fails or the person leaves, they have nothing.
+- "Practice this" doesn't start practice. It saves the position, then shows a disabled ["Added"](../../Outpost/Sources/Games/GameReviewView.swift#L619). Nothing says where it went. ([#3](improvements.md#3-turn-each-game-into-practice))
+- Re-analyze and Analyze again [delete the old result first](../../Outpost/Sources/Games/GameReviewView.swift#L252). If the new run fails or the person leaves, they have nothing.
 - If games in a batch fail, the card just returns to its starting state.
 
 ### 7.3 Coach Insights
@@ -443,20 +443,20 @@ flowchart TD
 | Your openings | Practice on positions from your own games |
 | Focus | Up to 4 blind spots, plus Your mistakes (up to 10, which also saves them to Train) |
 
-Profiles are built in [CoachInsightsEngine.build](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsights.swift:127) and are not stored. A message says how many games they are based on, but advice appears after a single game.
+Profiles are built in [CoachInsightsEngine.build](../../Outpost/Sources/Games/CoachInsights.swift#L127) and are not stored. A message says how many games they are based on, but advice appears after a single game.
 
-**Gap:** the coach can recommend a locked unit. [learnSession](/Users/hitesh/projects/outpost/Outpost/Sources/Games/CoachInsightsView.swift:36) starts it without unlocking it. The unit stays locked in Learn, and [practicedUnits](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:200) leaves it out of the mix. ([#9](improvements.md#9-let-coach-advice-open-the-unit-it-recommends))
+**Gap:** the coach can recommend a locked unit. [learnSession](../../Outpost/Sources/Games/CoachInsightsView.swift#L36) starts it without unlocking it. The unit stays locked in Learn, and [practicedUnits](../../Outpost/Sources/Model/Store.swift#L200) leaves it out of the mix. ([#9](improvements.md#9-let-coach-advice-open-the-unit-it-recommends))
 
 ## 8. You and settings
 
-**Entry point:** the You tab, in [YouView](/Users/hitesh/projects/outpost/Outpost/Sources/You/YouView.swift:4).
+**Entry point:** the You tab, in [YouView](../../Outpost/Sources/You/YouView.swift#L4).
 
 | Flow | Steps | Feedback and states | Stored in |
 |---|---|---|---|
 | Rating and streak | Read only | Chart appears after 2 scored puzzles | `state.json` |
 | Skill map | Expand All skills. Rows can't be tapped | "x of 21 solid" | `state.json` |
 | What the levels mean | Expand | The only place levels are explained | Static text |
-| chess.com username | Edit, Save | Haptic only. An invalid name [does nothing](/Users/hitesh/projects/outpost/Outpost/Sources/You/YouView.swift:124). A player that doesn't exist is only reported in Games | `state.json` |
+| chess.com username | Edit, Save | Haptic only. An invalid name [does nothing](../../Outpost/Sources/You/YouView.swift#L124). A player that doesn't exist is only reported in Games | `state.json` |
 | Board and pieces | Tap a board or set, or add a pack | Applied at once. Packs can be switched back | `UserDefaults`, `Packs/` |
 | Analysis level | Pick from 4 levels | Shows what each catches, misses and takes | `state.json` |
 | Speed test | Runs by itself the first time, or Re-test | Spinner, result, or "Test didn't finish" | `state.json` |
@@ -474,16 +474,16 @@ flowchart TD
     F --> Y2["Lands on You, not Learn"]
 ```
 
-The [confirmation text](/Users/hitesh/projects/outpost/Outpost/Sources/You/YouView.swift:116) doesn't mention that saved positions go, that games stay, or that onboarding starts again.
+The [confirmation text](../../Outpost/Sources/You/YouView.swift#L116) doesn't mention that saved positions go, that games stay, or that onboarding starts again.
 
-**Gap:** the speed test shares one engine with game analysis. If a batch is running, the test's timing includes waiting for other searches, so it can report the phone as slower than it is. The wait happens in [acquire](/Users/hitesh/projects/outpost/Outpost/Sources/Games/StockfishService.swift:165), inside the timed part of [benchmark](/Users/hitesh/projects/outpost/Outpost/Sources/Games/StockfishService.swift:176).
+**Gap:** the speed test shares one engine with game analysis. If a batch is running, the test's timing includes waiting for other searches, so it can report the phone as slower than it is. The wait happens in [acquire](../../Outpost/Sources/Games/StockfishService.swift#L165), inside the timed part of [benchmark](../../Outpost/Sources/Games/StockfishService.swift#L176).
 
 ## 9. Where state is stored
 
 | What | Where | Written | If it can't be read |
 |---|---|---|---|
-| Progress, rating, reviews, saved positions, settings | `Application Support/state.json` via [Store](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:112) | 0.6 s after a change, and on entering the background | [Starts fresh](/Users/hitesh/projects/outpost/Outpost/Sources/Model/Store.swift:123) with no copy kept |
-| Games, analyses, sync markers | `Application Support/games.json` via [GamesStore](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:88) | 0.7 s after a change, and on entering the background | Copied to [games.corrupt.json](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:139) |
+| Progress, rating, reviews, saved positions, settings | `Application Support/state.json` via [Store](../../Outpost/Sources/Model/Store.swift#L112) | 0.6 s after a change, and on entering the background | [Starts fresh](../../Outpost/Sources/Model/Store.swift#L123) with no copy kept |
+| Games, analyses, sync markers | `Application Support/games.json` via [GamesStore](../../Outpost/Sources/Games/GamesStore.swift#L88) | 0.7 s after a change, and on entering the background | Copied to [games.corrupt.json](../../Outpost/Sources/Games/GamesStore.swift#L139) |
 | Board theme, piece set | `UserDefaults` | At once | Default used |
 | Imported packs | `Application Support/Packs/` | On import | Skipped |
 | Last sparring rating and side | `UserDefaults` | Start of a game | Default used |
@@ -491,7 +491,7 @@ The [confirmation text](/Users/hitesh/projects/outpost/Outpost/Sources/You/YouVi
 
 **Memory only:** lesson step, drill step, session position, sparring game, single-game analysis in progress, the batch queue, the banner and the error card.
 
-The games list keeps every analyzed, pasted or sparring game, plus up to [150](/Users/hitesh/projects/outpost/Outpost/Sources/Games/GamesStore.swift:124) unanalyzed chess.com games.
+The games list keeps every analyzed, pasted or sparring game, plus up to [150](../../Outpost/Sources/Games/GamesStore.swift#L124) unanalyzed chess.com games.
 
 ## 10. How the flows connect
 
@@ -510,4 +510,4 @@ flowchart LR
     Learn -. "No link today" .-> Play
 ```
 
-The learning half is automatic: lessons feed the mix, and the mix finds weak spots. The playing half depends on the person tapping the right buttons. Nothing at the end of a lesson or mix suggests playing, and playing or reviewing doesn't count towards the streak. Closing that gap is the main theme of [improvements.md](/Users/hitesh/projects/outpost/docs/ux/improvements.md).
+The learning half is automatic: lessons feed the mix, and the mix finds weak spots. The playing half depends on the person tapping the right buttons. Nothing at the end of a lesson or mix suggests playing, and playing or reviewing doesn't count towards the streak. Closing that gap is the main theme of [improvements.md](improvements.md).

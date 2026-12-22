@@ -1,0 +1,115 @@
+import XCTest
+@testable import Outpost
+
+@MainActor
+final class ProgressTests: XCTestCase {
+    private var store: Store!
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUp() async throws {
+        PuzzleBank.shared.load()
+        store = Store(inMemory: true)
+        store.now = { [unowned self] in clock }
+        store.applyOnboarding(experience: 1, username: "")
+    }
+
+    private var unit: Outpost.Unit { Curriculum.unit("mateIn1")! }
+    private func solve(_ score: SolveScore, _ context: PuzzleContext? = nil) -> Puzzle {
+        let p = store.nextPracticePuzzle(for: unit)!
+        store.record(p, context: context ?? .practice(unit.id), score: score)
+        return p
+    }
+
+    func testTwelveCleanSolvesReachSolidAndUnlockTheNextUnit() {
+        store.completeLesson(unit)
+        XCTAssertEqual(Mastery.cleanSolvesToSolid(store.progress(unit)), 12)
+        for _ in 0..<11 { _ = solve(.clean) }
+        XCTAssertEqual(store.progress(unit).level, 2)
+        XCTAssertEqual(Mastery.towardSolid(store.progress(unit)), "1 more clean solve to Solid")
+        _ = solve(.clean)
+        XCTAssertEqual(store.progress(unit).level, 3)
+        XCTAssertNil(Mastery.towardSolid(store.progress(unit)))
+        let next = Curriculum.units[Curriculum.index(of: unit.id)! + 1]
+        XCTAssertTrue(store.isUnlocked(next))
+        XCTAssertEqual(store.nextStep(after: .practice(unit, count: 10))?.flow, .lesson(next))
+    }
+
+    func testSlippingAfterSolidBecomesAWeakSpot() {
+        store.completeLesson(unit)
+        for _ in 0..<12 { _ = solve(.clean) }
+        for _ in 0..<6 { _ = solve(.failed) }
+        XCTAssertTrue(store.progress(unit).weakSpot)
+        XCTAssertEqual(store.nextUnit?.id, unit.id)
+    }
+
+    func testAMissedPuzzleComesBackAtGrowingIntervals() {
+        let p = solve(.failed)
+        XCTAssertTrue(store.dueReviews().isEmpty)
+        for days in Mastery.reviewIntervals {
+            clock += days * 86400 - 60
+            XCTAssertTrue(store.dueReviews().isEmpty, "due too early, before day \(days)")
+            clock += 120
+            XCTAssertEqual(store.dueReviews().map(\.puzzleId), [p.id])
+            store.record(p, context: .review, score: .clean)
+        }
+        XCTAssertNil(store.state.reviews[p.id], "five clean recalls retire it")
+    }
+
+    func testDailyChecksAreSpacedOut() {
+        var up = UnitProgress(rating: 800)
+        up.level = 3
+        up.reachedL3 = clock
+        XCTAssertFalse(Mastery.isCheckDue(up, now: clock + 19 * 3600))
+        XCTAssertTrue(Mastery.isCheckDue(up, now: clock + 20 * 3600))
+        for clean in [true, true, false, true] { Mastery.applyCheck(&up, clean: clean, expertRating: 1400, now: clock) }
+        XCTAssertEqual(up.level, 4)
+    }
+
+    func testEloMovesTowardsTheResult() {
+        XCTAssertEqual(Elo.expected(player: 1000, puzzle: 1000), 0.5)
+        XCTAssertEqual(Elo.updated(1000, puzzle: 1000, score: 1, k: 32), 1016)
+        XCTAssertLessThan(Elo.updated(1000, puzzle: 600, score: 0, k: 32), 1000 - 28)
+    }
+
+    func testFailedTestOutLeadsToTheLesson() {
+        let u = Curriculum.units.first { !store.isUnlocked($0) }!
+        store.applyTestOut(u, allClean: false)
+        XCTAssertEqual(store.nextStep(after: .testOut(u))?.flow, .lesson(u))
+    }
+
+    // MARK: Today
+
+    private func plan(_ games: [ChessGame] = [], unfinished: SavedSparringGame? = nil) -> DailyPlan {
+        DailyPlan.make(store: store, games: games, unfinished: unfinished)
+    }
+
+    func testANewLearnerStartsWithTheLesson() {
+        XCTAssertEqual(plan().steps.map(\.kind), [.learn, .play])
+        XCTAssertEqual(plan().next?.action, .learn(.lesson(unit)))
+        store.completeLesson(unit)
+        XCTAssertEqual(plan().steps.first?.kind, .fresh, "there is something to keep fresh now")
+        XCTAssertEqual(plan().steps.first { $0.kind == .learn }?.isDone, true)
+    }
+
+    func testPlanTicksOffAndStartsOverTomorrow() {
+        store.completeLesson(unit)
+        store.markPlan(.fresh)
+        XCTAssertTrue(plan().isFullDay)
+        XCTAssertEqual(plan().next?.kind, .play)
+        store.markPlan(.play)
+        XCTAssertNil(plan().next)
+        clock += 86400
+        XCTAssertEqual(plan().doneCount, 0)
+        XCTAssertEqual(plan().next?.kind, .fresh)
+    }
+
+    func testPlayStepPrefersWhatIsAlreadyGoing() {
+        let recent = Fixtures.game(source: .chesscom, endTime: clock - 3600)
+        XCTAssertEqual(plan([recent]).steps.last?.action, .review(recent.id))
+        XCTAssertEqual(plan([Fixtures.game(source: .chesscom, endTime: clock - 9 * 86400)]).steps.last?.action, .spar)
+        store.startCourse(OpeningCourse.all[0], band: 1200)
+        XCTAssertEqual(plan([recent]).steps.last?.action, .course("london"))
+        let open = SavedSparringGame(startedAt: clock, userColor: .white, band: 1200, userElo: 1200, moves: ["e2e4"])
+        XCTAssertEqual(plan([recent], unfinished: open).steps.last?.action, .resumeSparring)
+    }
+}

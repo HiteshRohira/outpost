@@ -106,10 +106,16 @@ final class GamesStore: ObservableObject {
     @Published private(set) var isRefreshing = false
     @Published var lastError: String?
     @Published private(set) var batchProgress: BatchProgress?
+    /// Games being analyzed on their own right after they ended, with progress 0...1.
+    @Published private(set) var soloProgress: [String: Double] = [:]
+    /// Called with every game whose analysis just finished.
+    var onAnalyzed: ((ChessGame) -> Void)?
 
     private var file = GamesFile()
     private let client = ChessComClient()
     private let url: URL
+    /// False while the saved file exists but can't be opened, so an empty list never replaces it.
+    private var canSave = true
     private var lastFetch: Date?
     private var lastFetchUser = ""
     private var saveTask: Task<Void, Never>?
@@ -124,26 +130,37 @@ final class GamesStore: ObservableObject {
     static let maxStoredGames = 150
     static let throttle: TimeInterval = 60
 
-    init(inMemory: Bool = false) {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    init(inMemory: Bool = false, directory: URL? = nil) {
+        let dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent("games.json")
         guard !inMemory else { return }
-        guard let data = try? Data(contentsOf: url) else { return }
-        if let f = try? JSONDecoder().decode(GamesFile.self, from: data) {
+        load()
+    }
+
+    private func load() {
+        switch SavedFile.read(GamesFile.self, at: url) {
+        case .loaded(let f):
             file = f
-            games = f.games
+            // Keep anything that arrived while the file couldn't be opened.
+            let known = Set(f.games.map(\.id))
+            games = (f.games + games.filter { !known.contains($0.id) }).sorted { $0.endTime > $1.endTime }
             client.etags = f.etags
-        } else {
-            // Unreadable: keep a copy instead of silently overwriting it on the next save.
-            try? data.write(to: dir.appendingPathComponent("games.corrupt.json"), options: .atomic)
+            canSave = true
+        case .missing, .setAside: canSave = true
+        case .unavailable: canSave = false
         }
+    }
+
+    /// Tries again if the saved file couldn't be opened at launch (e.g. before the first unlock).
+    func reloadIfNeeded() {
+        if !canSave { load() }
     }
 
     // MARK: Public
 
     /// Imports shared items, then refreshes (throttled), one after the other.
-    func onForeground(username: String) {
+    func onForeground(username: String, then done: (@MainActor () -> Void)? = nil) {
         guard foregroundTask == nil else { return }
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
         foregroundTask = Task {
@@ -154,6 +171,7 @@ final class GamesStore: ObservableObject {
             await refreshIfStale(username: user, announce: true)
             if lastError == nil { lastError = shareError }
             foregroundTask = nil
+            done?()
         }
     }
 
@@ -169,6 +187,7 @@ final class GamesStore: ObservableObject {
     func flush() {
         saveTask?.cancel()
         saveTask = nil
+        guard canSave else { return }
         let snapshot = currentFile()
         let url = url
         Self.saveQueue.sync { Self.write(snapshot, to: url) }
@@ -265,6 +284,24 @@ final class GamesStore: ObservableObject {
         guard let i = games.firstIndex(where: { $0.id == id }) else { return }
         games[i].analysis = a
         scheduleSave()
+        if a != nil { onAnalyzed?(games[i]) }
+    }
+
+    /// Analyzes one game straight away, whether or not a screen stays open for it.
+    func analyzeNow(_ id: String, level: AnalysisLevel) {
+        guard soloProgress[id] == nil, !reviewAnalyzingIds.contains(id), batchProgress?.currentGameId != id,
+              let g = game(id), g.analysis == nil, let pgn = g.parsed, !pgn.moves.isEmpty else { return }
+        soloProgress[id] = 0
+        beginReviewAnalysis(id)
+        Task {
+            let result = await GameAnalyzer.analyze(moves: pgn.moves, positions: pgn.positions, userColor: g.userColor, level: level) {
+                [weak self] p in self?.soloProgress[id] = p
+            }
+            endReviewAnalysis(id)
+            // The side may have been switched meanwhile, which changes the key moments.
+            if let result, game(id)?.userColor == g.userColor { setAnalysis(result, for: id) }
+            soloProgress[id] = nil
+        }
     }
 
     func setUserColor(_ c: PieceColor, for id: String) {
@@ -283,7 +320,8 @@ final class GamesStore: ObservableObject {
     // MARK: Batch analysis
 
     /// Analyzes up to `maxCount` recent unanalyzed games sequentially, saving each as it completes.
-    func startBatchAnalysis(from list: [ChessGame], level: AnalysisLevel, benchmarkMsPerMove: Double?, maxCount: Int = 5) {
+    func startBatchAnalysis(from list: [ChessGame], level: AnalysisLevel, benchmarkMsPerMove: Double?, maxCount: Int = 5,
+                            quiet: Bool = false) {
         guard batchTask == nil else { return }
         let queue: [(game: ChessGame, pgn: PGNGame)] = Array(list.lazy.compactMap { g in
             guard g.analysis == nil, let pgn = g.parsed, pgn.moves.count >= 2 else { return nil }
@@ -389,7 +427,7 @@ final class GamesStore: ObservableObject {
             guard let self, self.batchRunId == myRun else { return }
             self.batchProgress = nil
             self.batchTask = nil
-            if finishedAny && !Task.isCancelled {
+            if finishedAny && !Task.isCancelled && !quiet {
                 Haptics.success()
             }
         }
@@ -523,6 +561,7 @@ final class GamesStore: ObservableObject {
 
     /// Serial queue: saves land in the order they were made.
     private func writeNow() {
+        guard canSave else { return }
         let snapshot = currentFile(), url = url
         Self.saveQueue.async { Self.write(snapshot, to: url) }
     }

@@ -1,0 +1,250 @@
+import XCTest
+@testable import Outpost
+
+@MainActor
+final class OpeningTests: XCTestCase {
+    private func position(_ sans: String) -> Position {
+        sans.split(separator: " ").reduce(.start) { p, s in p.applying(p.move(fromSAN: String(s))!) }
+    }
+    private var data: OpeningData { get throws { try XCTUnwrap(OpeningData.shared, "openings.bin is missing or doesn't match the loader") } }
+
+    // MARK: Data
+
+    func testDataAgreesWithKnownOpenings() throws {
+        let start = try XCTUnwrap(data.entry(for: .start)?.popularity(at: 1400))
+        XCTAssertEqual(start[0].reply.move.uci, "e2e4")
+        XCTAssertGreaterThan(start[0].share, 0.5)
+        XCTAssertEqual(start.reduce(0) { $0 + $1.share }, 1, accuracy: 0.05)
+        // 1. e4 e5 2. Nf3 f6 is a well-known mistake; 2...Nc6 is the main move.
+        let replies = try XCTUnwrap(data.entry(for: position("e4 e5 Nf3"))).replies
+        XCTAssertLessThan(try XCTUnwrap(replies.first { $0.move.uci == "b8c6" }).drop, 3)
+        XCTAssertGreaterThan(try XCTUnwrap(replies.first { $0.move.uci == "f7f6" }).drop, 8)
+    }
+
+    func testMoveOrderDoesNotMatter() throws {
+        XCTAssertEqual(OpeningData.key(for: position("d4 d5 Bf4 Nf6 Nf3")), OpeningData.key(for: position("Nf3 Nf6 d4 d5 Bf4")))
+    }
+
+    func testRejectsDamagedData() {
+        XCTAssertNil(OpeningData(Data()))
+        XCTAssertNil(OpeningData(Data("OPN2".utf8) + Data(repeating: 6, count: 40)))
+    }
+
+    // MARK: The partner
+
+    private struct Dice { var seed: UInt64; mutating func next() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 33) / Double(1 << 31) } }
+
+    private func sample(_ p: Position, _ style: OpeningPartner.Style, rating: Int = 1200, count: Int = 400) throws -> [Move: Int] {
+        var dice = Dice(seed: 7)
+        let d = try data
+        return (0..<count).reduce(into: [:]) { out, _ in
+            if let c = OpeningPartner.choose(p, rating: rating, style: style, data: d, roll: { dice.next() }) { out[c.move, default: 0] += 1 }
+        }
+    }
+
+    /// The bug that started this: Maia answered 1. e4 with Nh6 and then went straight back.
+    func testPartnerNeverAnswersE4WithNh6() throws {
+        let replies = try sample(position("e4"), .common)
+        XCTAssertEqual(replies.values.reduce(0, +), 400)
+        XCTAssertNil(replies[Move(uci: "g8h6")!])
+        XCTAssertGreaterThan(replies[Move(uci: "e7e5")!] ?? 0, 120)
+    }
+
+    func testStrongPartnerAvoidsMistakesAndTheOtherMakesThem() throws {
+        let p = position("e4 e5 Nf3")
+        let entry = try XCTUnwrap(data.entry(for: p))
+        let drop = Dictionary(uniqueKeysWithValues: entry.replies.map { ($0.move, $0.drop) })
+        XCTAssertLessThanOrEqual(try sample(p, .strong).keys.compactMap { drop[$0] }.max()!, OpeningPartner.strongDrop)
+        XCTAssertTrue(try sample(p, .mistake).keys.contains { drop[$0]! >= OpeningPartner.mistakeDrop })
+    }
+
+    func testOnlyOneMistakePerGame() throws {
+        let p = position("e4 e5 Nf3")
+        var dice = Dice(seed: 3)
+        for _ in 0..<200 {
+            let c = try XCTUnwrap(OpeningPartner.choose(p, rating: 1200, style: .mistake, mistakeMade: true, data: data, roll: { dice.next() }))
+            XCTAssertFalse(c.isMistake)
+        }
+    }
+
+    func testStockfishKeepsMaiaFromPlayingNonsense() {
+        let good = Move(uci: "e7e5")!, bad = Move(uci: "g8h6")!, unlisted = Move(uci: "a7a5")!
+        let w = OpeningPartner.reweigh([(bad, 0.6), (good, 0.2), (unlisted, 0.2)], drops: [good: 0, bad: 11])
+        XCTAssertEqual(w.max { $0.weight < $1.weight }?.move, good)
+    }
+
+    // MARK: Courses
+
+    func testCourseLinesAreLegalAndRecognized() {
+        for c in OpeningCourse.all {
+            XCTAssertEqual(c.mainLineMoves.count, c.mainLine.count, c.name)
+            XCTAssertTrue(c.isPlayed(in: c.mainLineMoves), c.name)
+            XCTAssertEqual(c.keyPosition.turn, c.side.opposite, c.name)
+        }
+        XCTAssertFalse(OpeningCourse.all[0].isPlayed(in: PGNGame.parse(Fixtures.scholars)!.moves))
+    }
+
+    /// Plays each course many times against the partner, following the recommended moves. You should reach
+    /// the opening and come out of it in good shape, or the advice (or the data) is wrong.
+    func testRecommendedMovesLeadToAGoodOpening() throws {
+        let d = try data
+        for c in OpeningCourse.all {
+            for style in OpeningPartner.Style.allCases {
+                var dice = Dice(seed: 11)
+                var reached = 0, fine = 0, plies = 0, counted = 0, ruledOut = 0
+                let n = 60
+                for _ in 0..<n {
+                    var p = Position.start, moves: [Move] = [], positions = [p], last = 50.0, slipped = false
+                    while moves.count < OpeningDebrief.endPly {
+                        let m: Move?
+                        if p.turn == c.side { m = c.recommendedMove(in: p, data: d) }
+                        else if moves.count / 2 < c.partnerStart.count { m = Move(uci: c.partnerStart[moves.count / 2]) }
+                        else {
+                            let choice = OpeningPartner.choose(p, rating: 1200, style: style, mistakeMade: slipped || c.isStillComing(after: moves), data: d, roll: { dice.next() })
+                            slipped = slipped || choice?.isMistake == true
+                            m = choice?.move
+                        }
+                        guard let m else { break }
+                        if let e = d.entry(for: p) { last = p.turn == c.side ? e.win : 100 - e.win }
+                        moves.append(m)
+                        p = p.applying(m)
+                        positions.append(p)
+                    }
+                    if !c.isPlayed(in: moves), c.wasRuledOut(in: moves, positions: positions, data: d) { ruledOut += 1; continue }
+                    counted += 1
+                    plies += moves.count
+                    if c.isPlayed(in: moves) { reached += 1 }
+                    if last >= OpeningDebrief.goodWin - 3 { fine += 1 }
+                }
+                print("COURSE \(c.id) \(style): reached \(reached)/\(counted), fine \(fine)/\(counted), ruled out \(ruledOut), average length \(Double(plies) / Double(counted))")
+                XCTAssertLessThan(Double(ruledOut) / Double(n), 0.2, "\(c.name) \(style)")
+                XCTAssertGreaterThan(Double(reached) / Double(counted), 0.95, "\(c.name) \(style)")
+                XCTAssertGreaterThan(Double(fine) / Double(counted), 0.95, "\(c.name) \(style)")
+            }
+        }
+    }
+
+    func testOpeningCanBeRuledOutByThePartner() throws {
+        let london = OpeningCourse.all[0]
+        func ruledOut(_ sans: String) -> Bool {
+            let pgn = PGNGame.parse(sans + " *")!
+            return london.wasRuledOut(in: pgn.moves, positions: pgn.positions, data: OpeningData.shared)
+        }
+        XCTAssertTrue(ruledOut("1. d4 e5 2. dxe5 Nc6 3. Nf3"), "taking the pawn beats Bf4")
+        XCTAssertFalse(ruledOut("1. d4 d5 2. c4 e6 3. Nc3"), "Bf4 was there and you chose something else")
+        XCTAssertFalse(ruledOut("1. c4 e5 2. Nc3 Nf6"), "you never went for it")
+    }
+
+    func testLevelUpNeedsGoodOpeningsAndResults() {
+        func play(_ results: [(Bool, Double)]) -> CourseProgress {
+            var p = CourseProgress(band: 1200)
+            for (i, r) in results.enumerated() { p.add(CourseGame(gameId: "\(i)", date: .now, goodOpening: r.0, points: r.1)) }
+            return p
+        }
+        XCTAssertEqual(play([(true, 1), (true, 0), (true, 1), (false, 0), (true, 0.5)]).level, 2)
+        XCTAssertEqual(play([(true, 1), (true, 0), (true, 1), (false, 0), (true, 0.5)]).band, 1300)
+        XCTAssertEqual(play([(true, 1), (true, 0), (true, 1), (false, 0), (true, 0)]).level, 1, "two points of five isn't half")
+        XCTAssertEqual(play([(false, 1), (false, 1), (true, 1), (true, 1), (true, 1)]).level, 1, "winning isn't enough")
+        var p = CourseProgress(band: 2000)
+        for i in 0..<5 { p.add(CourseGame(gameId: "\(i)", date: .now, goodOpening: true, points: 1)); p.add(CourseGame(gameId: "\(i)", date: .now, goodOpening: true, points: 1)) }
+        XCTAssertEqual(p.band, 2000)
+        XCTAssertEqual(p.gamesPlayed, 5, "analyzing a game twice counts once")
+    }
+
+    func testStyleWeightsAddUp() {
+        for level in 1...6 {
+            XCTAssertEqual(CourseProgress.styleWeights(level: level).reduce(0) { $0 + $1.1 }, 1, accuracy: 1e-9)
+        }
+        XCTAssertEqual(CourseProgress.rollStyle(level: 1, roll: 0), .mistake)
+        XCTAssertEqual(CourseProgress.rollStyle(level: 1, roll: 0.999), .strong)
+    }
+
+    // MARK: After a game
+
+    /// 1. d4 d5 2. Bf4 f6? (missed: 3. e3 is fine but suppose c4 was best) and a slip of our own later.
+    private func londonGame() -> (ChessGame, PGNGame) {
+        var g = Fixtures.game(pgn: "1. d4 d5 2. Bf4 f6 3. a3 Nc6 4. g4 e5 0-1", whiteWins: false)
+        g.course = "london"
+        g.courseLevel = 1
+        let pgn = g.parsed!
+        // Black's 2...f6 hands White a lot; 3. a3 gives it back; 4. g4 loses more.
+        g.analysis = Fixtures.analysis(pgn, cps: [20, 20, 20, 0, 150, 0, 0, -400, -400],
+                                       best: ["d2d4", "d7d5", "c1f4", "g8f6", "c2c4", "b8c6", "e2e3", "e7e5", nil])
+        return (g, pgn)
+    }
+
+    func testDebriefFindsTheMissedChanceAndTheSlip() throws {
+        let (g, pgn) = londonGame()
+        let d = try XCTUnwrap(OpeningDebrief(course: OpeningCourse.all[0], moves: pgn.moves, positions: pgn.positions,
+                                             analysis: g.analysis!, userColor: .white))
+        XCTAssertTrue(d.playedOpening)
+        XCTAssertFalse(d.isGood)
+        XCTAssertEqual(d.moments.map(\.ply), [4, 6])
+        XCTAssertEqual(d.moments.map(\.missedChance), [true, false])
+    }
+
+    func testAnalyzedCourseGameBecomesPracticeAndProgress() {
+        let store = Store(inMemory: true)
+        store.startCourse(OpeningCourse.all[0], band: 1200)
+        let (g, _) = londonGame()
+        store.gameAnalyzed(g)
+        XCTAssertEqual(store.state.personal.map(\.id).sorted(), ["game-g1-4", "game-g1-6"])
+        XCTAssertEqual(store.dueReviews().count, 2, "ready for the next Daily mix")
+        XCTAssertEqual(store.state.courses["london"]?.recent.map(\.goodOpening), [false])
+
+        // Taking one out is final, even when the game is analyzed again.
+        store.removePersonal("game-g1-4")
+        store.gameAnalyzed(g)
+        XCTAssertEqual(store.state.personal.map(\.id), ["game-g1-6"])
+        XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 1)
+    }
+
+    func testToggleOffAddsNothingButStillCountsTheCourse() {
+        let store = Store(inMemory: true)
+        store.state.settings.autoPractice = false
+        store.startCourse(OpeningCourse.all[0], band: 1200)
+        store.gameAnalyzed(londonGame().0)
+        XCTAssertTrue(store.state.personal.isEmpty)
+        XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 1)
+    }
+
+    func testReplaysAndDailyLimit() {
+        let store = Store(inMemory: true)
+        store.startCourse(OpeningCourse.all[0], band: 1200)
+        var (g, _) = londonGame()
+        g.fromPly = 6
+        store.gameAnalyzed(g)
+        XCTAssertEqual(store.state.personal.map(\.id), ["game-g1-6"], "only moves made this time")
+        XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 0, "a replay isn't a course game")
+        for i in 2..<20 { store.gameAnalyzed({ var x = londonGame().0; x = ChessGame(id: "g\(i)", url: nil, pgn: x.pgn, endTime: x.endTime, timeClass: "", white: x.white, black: x.black, userColor: .white, userColorKnown: true, source: .sparring, analysis: x.analysis); return x }()) }
+        XCTAssertEqual(store.state.personal.count, AutoPractice.perDay)
+    }
+
+    func testWhichGamesGetAnalyzed() {
+        let now = Date()
+        var guessed = Fixtures.game(id: "guess", source: .chesscom, endTime: now)
+        guessed.userColorKnown = false
+        let list = [guessed, Fixtures.game(id: "old", source: .chesscom, endTime: now - 8 * 86400), Fixtures.game(id: "pasted", source: .pasted, endTime: now)]
+            + (0..<8).map { Fixtures.game(id: "n\($0)", source: .chesscom, endTime: now - Double($0) * 60) }
+        XCTAssertEqual(AutoPractice.pending(in: list, now: now).map(\.id), ["n0", "n1", "n2", "n3", "n4"])
+    }
+
+    func testSuggestionFollowsYourGames() {
+        let caro = "1. e4 c6 2. d4 d5 3. e5 Bf5 *", d4 = "1. d4 d5 2. c4 e6 *"
+        XCTAssertEqual(CourseSuggestion.make(from: (0..<3).map { Fixtures.game(id: "\($0)", source: .chesscom, pgn: caro, userColor: .black) }).course.id, "carokann")
+        XCTAssertTrue(CourseSuggestion.make(from: (0..<4).map { Fixtures.game(id: "\($0)", source: .chesscom, pgn: d4) }).reason.contains("1. d4"))
+        XCTAssertEqual(CourseSuggestion.make(from: []).course.id, "london")
+    }
+
+    func testChessComRatingsAreConverted() {
+        XCTAssertEqual(SparringLevel.lichess(fromChessCom: 1000), 1430)
+        XCTAssertEqual(Double(SparringLevel.lichess(fromChessCom: 1600)), 1865, accuracy: 10)
+        XCTAssertEqual(Double(SparringLevel.lichess(fromChessCom: 1800)), 2015, accuracy: 10)
+    }
+
+    func testOlderSavedGameStillResumes() throws {
+        let json = #"{"startedAt":0,"userColor":"white","band":1200,"userElo":1200,"moves":["e2e4","e7e5"]}"#
+        let saved = try JSONDecoder().decode(SavedSparringGame.self, from: Data(json.utf8))
+        XCTAssertEqual(SparringGameConfig(resuming: saved)?.playedMoves.count, 2)
+    }
+}

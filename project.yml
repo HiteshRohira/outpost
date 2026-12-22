@@ -100,3 +100,21 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hiteshrohira.outpost.share
         TARGETED_DEVICE_FAMILY: "1"
+
+  OutpostTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [OutpostTests]
+    dependencies:
+      - target: Outpost
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Outpost:
+    build:
+      targets:
+        Outpost: all
+        OutpostTests: [test]
+    test:
+      targets: [OutpostTests]

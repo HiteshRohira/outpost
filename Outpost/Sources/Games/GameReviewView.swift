@@ -35,6 +35,12 @@ struct GameReviewView: View {
     @State private var showMoves = false
     @State private var invalid = false
     @State private var retry = 0
+    /// Analyzing again. The old analysis stays on screen until the new one is ready.
+    @State private var redoing = false
+    @State private var playOn: SparringGameConfig?
+    @EnvironmentObject private var router: Router
+    /// A game played from here, to open once its screen has closed.
+    @State private var pendingReview: String?
 
     private var game: ChessGame? { games.game(gameId) }
     /// Cached analysis, only if it matches this game's moves (else it's redone).
@@ -66,6 +72,12 @@ struct GameReviewView: View {
         .task(id: gameId) { setUp() }
         .task(id: analysisKey) { await analyzeIfNeeded() }
         .fullScreenCover(item: $flow) { f in flowView(f).environmentObject(store) }
+        .fullScreenCover(item: $playOn, onDismiss: openPendingReview) { cfg in
+            SparringGameView(config: cfg) { g in
+                pendingReview = g.id
+                playOn = nil
+            }
+        }
         .sensoryFeedback(.selection, trigger: ply) { _, _ in Haptics.enabled }
         .onChange(of: ply) { old, new in sync(from: old, to: new) }
         // Side switched or "Analyze again": drop the old arrows and grade marks right away.
@@ -74,7 +86,7 @@ struct GameReviewView: View {
     }
 
     private var analysisKey: String {
-        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)-\(batchOnThisGame != nil)"
+        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)-\(batchOnThisGame != nil)-\(redoing)-\(games.soloProgress[gameId] != nil)"
     }
 
     /// Batch analysis currently working on this game: show its progress instead of starting a second run.
@@ -104,6 +116,12 @@ struct GameReviewView: View {
             controls(parsed: parsed)
 
             if let a = analysis {
+                if redoing { ownAnalysisStatus }
+                if let course = OpeningCourse.course(game.course),
+                   let debrief = OpeningDebrief(course: course, moves: parsed.moves, positions: parsed.positions, analysis: a,
+                                                userColor: game.userColor, fromPly: game.fromPly ?? 0) {
+                    OpeningDebriefCard(course: course, debrief: debrief, positions: parsed.positions) { go($0) }
+                }
                 accuracyRow(game: game, analysis: a)
                 reviewMetaBar(parsed: parsed, analysis: a)
                 EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
@@ -186,6 +204,17 @@ struct GameReviewView: View {
             }
             .card()
             .transition(.opacity)
+        } else if let p = games.soloProgress[gameId] {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Label("Analyzing", systemImage: "cpu").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("\(Int(p * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                ProgressCapsule(value: p * 100, total: 100)
+            }
+            .card()
+            .transition(.opacity)
         } else {
             ownAnalysisStatus
         }
@@ -247,10 +276,10 @@ struct GameReviewView: View {
                     .padding(.vertical, 3)
                     .background(Color(.tertiarySystemFill), in: Capsule())
             }
-            if canUpgrade {
+            if canUpgrade, !redoing {
                 Button {
                     Haptics.tap()
-                    games.setAnalysis(nil, for: gameId)
+                    redoing = true
                 } label: {
                     Label("Re-analyze at Depth \(targetLevel.depth)", systemImage: "arrow.clockwise")
                         .font(.caption.weight(.semibold))
@@ -296,7 +325,8 @@ struct GameReviewView: View {
                                       go(m.ply)
                                       withAnimation(.smooth) { proxy.scrollTo("board", anchor: .top) }
                                   },
-                                  onTrain: { unit in flow = trainFlow(for: unit) })
+                                  onTrain: { unit in flow = trainFlow(for: unit) },
+                                  onPlay: { playOn = playConfig(from: m.ply, game: game, parsed: parsed) })
                 }
             }
         }
@@ -321,15 +351,19 @@ struct GameReviewView: View {
             Menu {
                 if let g = game {
                     Picker("I played", selection: Binding(get: { g.userColor },
-                                                         set: { games.setUserColor($0, for: gameId); orient() })) {
+                                                         set: {
+                                                             if $0 != g.userColor { store.forgetPersonal(gameId: gameId) }
+                                                             games.setUserColor($0, for: gameId)
+                                                             orient()
+                                                         })) {
                         Text("I played White").tag(PieceColor.white)
                         Text("I played Black").tag(PieceColor.black)
                     }
                     if let u = g.url, let url = URL(string: u) {
                         Link(destination: url) { Label("Open on chess.com", systemImage: "safari") }
                     }
-                    if g.analysis != nil {
-                        Button { games.setAnalysis(nil, for: gameId) } label: {
+                    if g.analysis != nil, !redoing {
+                        Button { redoing = true } label: {
                             Label("Analyze again", systemImage: "arrow.clockwise")
                         }
                     }
@@ -406,7 +440,11 @@ struct GameReviewView: View {
 
     private func analyzeIfNeeded() async {
         if parsed == nil { setUp() }
-        guard let g = game, parsed != nil, analysis == nil, batchOnThisGame == nil else { return }
+        guard let g = game, parsed != nil, batchOnThisGame == nil, games.soloProgress[gameId] == nil else { return }
+        guard analysis == nil || redoing else {
+            store.markPlan(.play)
+            return
+        }
         games.beginReviewAnalysis(gameId)
         defer { games.endReviewAnalysis(gameId) }
         let level = store.state.settings.analysisLevel
@@ -416,11 +454,27 @@ struct GameReviewView: View {
         if let a = await analyzer.run(game: g, level: level, benchmarkMsPerMove: bench) {
             Log.review.info("Analysis finished: \(gameId, privacy: .public) in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
             games.setAnalysis(a, for: gameId)
+            redoing = false
             Haptics.success()
             decorate()
         } else {
             Log.review.error("Analysis ended without a result: \(gameId, privacy: .public) after \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s, cancelled \(Task.isCancelled)")
         }
+    }
+
+    /// A sparring game that starts right where you went wrong.
+    private func playConfig(from ply: Int, game: ChessGame, parsed: ParsedGame) -> SparringGameConfig? {
+        guard parsed.positions[0] == .start else { return nil }
+        let rating = game.source == .sparring ? game.opponent.rating : game.opponent.rating.map(SparringLevel.lichess(fromChessCom:))
+        let band = SparringLevel.band(for: rating ?? Int(store.state.rating))
+        return SparringGameConfig(userColor: game.userColor, band: band, userElo: SparringLevel.elo(band),
+                                  playedMoves: Array(parsed.moves.prefix(ply)), course: game.course, fromPly: ply)
+    }
+
+    private func openPendingReview() {
+        guard let id = pendingReview else { return }
+        pendingReview = nil
+        router.openGameId = id
     }
 
     private func trainFlow(for unit: Unit) -> LearnFlow {
@@ -439,6 +493,7 @@ struct GameReviewView: View {
             }
         case .practice(let u), .testOut(let u):
             PuzzleSessionView(source: .practice(u, count: 10)) { flow = nil }
+        case .mix: EmptyView()
         }
     }
 }
@@ -560,6 +615,7 @@ private struct KeyMomentCard: View {
     let parsed: ParsedGame
     var onJump: () -> Void
     var onTrain: (Unit) -> Void
+    var onPlay: () -> Void
 
     @EnvironmentObject private var store: Store
 
@@ -616,19 +672,27 @@ private struct KeyMomentCard: View {
             .buttonStyle(PressableStyle())
 
             HStack(spacing: 8) {
-                Button(action: practice) {
-                    Label(added ? "Added" : "Practice this", systemImage: added ? "checkmark" : "plus")
+                // Saved positions come back in the Daily mix; tapping again takes this one out.
+                Button(action: added ? remove : practice) {
+                    Label(added ? "In your mix" : "Save for practice", systemImage: added ? "checkmark" : "plus")
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
-                .buttonStyle(CompactButtonStyle(filled: !added))
-                .disabled(added)
-                if let unit = moment.motif.unit {
-                    Button { onTrain(unit) } label: {
-                        Label("Train \(unit.title.lowercased())", systemImage: unit.symbol)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                .buttonStyle(CompactButtonStyle(filled: false))
+                .accessibilityHint(added ? "Takes it out of your Daily mix" : "Adds it to your Daily mix")
+                if parsed.positions[0] == .start, MaiaEngine.isBundled {
+                    Button(action: onPlay) {
+                        Label("Play from here", systemImage: "play.fill").lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    .buttonStyle(CompactButtonStyle(filled: false))
+                    .buttonStyle(CompactButtonStyle(filled: true))
                 }
+            }
+            if let unit = moment.motif.unit {
+                Button { onTrain(unit) } label: {
+                    Label("Train \(unit.title.lowercased())", systemImage: unit.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .foregroundStyle(Theme.accent)
             }
         }
         .card()
@@ -644,6 +708,11 @@ private struct KeyMomentCard: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .background(color.opacity(0.13), in: Capsule())
+    }
+
+    private func remove() {
+        store.removePersonal(puzzleId)
+        Haptics.tap()
     }
 
     private func practice() {

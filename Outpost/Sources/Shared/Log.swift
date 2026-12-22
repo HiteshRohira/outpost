@@ -8,6 +8,7 @@ enum Log {
     static let sparring = Logger(subsystem: subsystem, category: "sparring")
     static let review = Logger(subsystem: subsystem, category: "review")
     static let engine = Logger(subsystem: subsystem, category: "engine")
+    static let storage = Logger(subsystem: subsystem, category: "storage")
     static let nav = Logger(subsystem: subsystem, category: "nav")
     static let hang = Logger(subsystem: subsystem, category: "hang")
 }

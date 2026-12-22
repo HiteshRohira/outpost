@@ -21,7 +21,7 @@ struct TrainView: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var games: GamesStore
     @State private var session: TrainSession?
-    @State private var showSparring = false
+    @State private var sparring: SparringEntry?
 
     private var coachProfile: CoachProfile {
         let username = store.state.settings.username.trimmingCharacters(in: .whitespaces)
@@ -49,7 +49,7 @@ struct TrainView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeader(title: "Play")
-                        SparringRow { showSparring = true }
+                        SparringRow { sparring = .setup }
                     }
 
                     let coach = coachProfile
@@ -105,14 +105,14 @@ struct TrainView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Train")
-            .sparringSheet(isPresented: $showSparring)
+            .sparringSheet($sparring)
         }
         .fullScreenCover(item: $session) { s in
             switch s {
             case .mix(let items):
-                PuzzleSessionView(source: .list(items, title: "Daily mix")) { session = nil }
+                PuzzleSessionView(source: .list(items, title: SessionSource.mixTitle), onClose: { session = nil }, onNext: go)
             case .weak(let u):
-                PuzzleSessionView(source: .practice(u, count: 10)) { session = nil }
+                PuzzleSessionView(source: .practice(u, count: 10), onClose: { session = nil }, onNext: go)
             case .personal(let items):
                 PuzzleSessionView(source: .list(items, title: "From your games")) { session = nil }
             case .coach(let c):
@@ -124,6 +124,11 @@ struct TrainView: View {
                 }
             }
         }
+    }
+
+    private func go(_ next: LearnFlow) {
+        session = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { session = .coach(.learn(next)) }
     }
 
     private func personalItems() -> [MixItem] {

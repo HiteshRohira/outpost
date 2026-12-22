@@ -8,6 +8,8 @@ enum SessionSource {
     case list([MixItem], title: String)
     /// 3-puzzle probe; all clean → level 3.
     case testOut(Unit)
+
+    static let mixTitle = "Daily mix"
 }
 
 struct SessionResult: Identifiable {
@@ -21,6 +23,8 @@ struct SessionResult: Identifiable {
 struct PuzzleSessionView: View {
     let source: SessionSource
     var onClose: () -> Void
+    /// Opens what comes next. Without it the summary only offers Done.
+    var onNext: ((LearnFlow) -> Void)? = nil
 
     @EnvironmentObject private var store: Store
     @State private var items: [MixItem] = []
@@ -46,7 +50,7 @@ struct PuzzleSessionView: View {
             Color(.systemGroupedBackground).ignoresSafeArea()
             if showSummary {
                 SessionSummaryView(source: source, results: results, startRating: startRating,
-                                   startLevels: startLevels, onDone: onClose, onMore: keepGoing)
+                                   startLevels: startLevels, onDone: onClose, onMore: keepGoing, onNext: onNext)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             } else if empty {
                 EmptyStateView(symbol: "checkmark.seal", title: "Nothing here right now",
@@ -99,7 +103,7 @@ struct PuzzleSessionView: View {
                                  acceptsEngineEquivalents: item.context.isFromUserGame)
         c.onFinished = { score in
             let outcome = store.record(item.puzzle, context: item.context, score: score)
-            if case .list(_, let title) = source, title == "Daily mix" { store.noteMixProgress() }
+            if case .list(_, let title) = source, title == SessionSource.mixTitle { store.noteMixProgress() }
             results.append(SessionResult(puzzle: item.puzzle, context: item.context, score: score, outcome: outcome))
             withAnimation(.spring(duration: 0.35)) { lastOutcome = outcome }
         }
@@ -116,6 +120,8 @@ struct PuzzleSessionView: View {
             finishSession()
             return
         }
+        // One miss already decides a test-out, so don't make them finish it.
+        if case .testOut = source, results.last?.score != .clean { finishSession(); return }
         if case .practice(let unit, _) = source {
             let exclude = Set(items.map(\.puzzle.id))
             if let p = store.nextPracticePuzzle(for: unit, exclude: exclude) {
@@ -130,6 +136,11 @@ struct PuzzleSessionView: View {
     }
 
     private func finishSession() {
+        switch source {
+        case .practice where results.count >= 5: store.markPlan(.learn)
+        case .list(_, SessionSource.mixTitle) where results.count == total: store.markPlan(.fresh)
+        default: break
+        }
         if case .testOut(let unit) = source {
             store.applyTestOut(unit, allClean: results.count == 3 && results.allSatisfy { $0.score == .clean })
         }
@@ -241,6 +252,8 @@ struct PuzzleScreen: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(controller.phase == .solved ? Theme.success : .primary)
                         .contentTransition(.opacity)
+                        .lineLimit(1)
+                        .layoutPriority(1)
                     if controller.checking {
                         ProgressView().controlSize(.small)
                     } else if controller.phase == .solved, controller.engineChoice != nil {
@@ -250,10 +263,10 @@ struct PuzzleScreen: View {
                             .lineLimit(1)
                     }
                     if !item.context.themeHidden, controller.phase != .solved, let u = item.context.unitId.flatMap({ Curriculum.unit($0) }) ?? item.puzzle.unit, !isGuided {
-                        Text("· \(u.title)").font(.subheadline).foregroundStyle(.secondary)
+                        Text("· \(u.title)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if item.context == .personal {
-                        Label("Your game", systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary)
+                        Label("Your game", systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     } else if case .openingPractice(let openingName) = item.context, controller.phase != .solved {
                         Text("· \(openingName)")
                             .font(.subheadline)
@@ -377,6 +390,7 @@ struct SessionSummaryView: View {
     let startLevels: [String: Int]
     var onDone: () -> Void
     var onMore: () -> Void
+    var onNext: ((LearnFlow) -> Void)?
 
     @EnvironmentObject private var store: Store
     @State private var appeared = false
@@ -438,7 +452,13 @@ struct SessionSummaryView: View {
 
             Spacer()
             VStack(spacing: 10) {
-                if case .practice = source {
+                if let onNext, let next = store.nextStep(after: source) {
+                    Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
+                    Button("Done", action: onDone).buttonStyle(SecondaryButtonStyle())
+                } else if case .practice(let u, _) = source {
+                    if let left = Mastery.towardSolid(store.progress(u)) {
+                        Text(left).font(.subheadline).foregroundStyle(.secondary)
+                    }
                     Button("Keep going", action: onMore).buttonStyle(PrimaryButtonStyle())
                     Button("Done", action: onDone).buttonStyle(SecondaryButtonStyle())
                 } else {

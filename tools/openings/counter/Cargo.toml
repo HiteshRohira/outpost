@@ -1,0 +1,12 @@
+[package]
+name = "counter"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+shakmaty = "0.27"
+rustc-hash = "2"
+
+[profile.release]
+debug = 1

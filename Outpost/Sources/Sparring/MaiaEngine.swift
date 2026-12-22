@@ -115,6 +115,27 @@ actor MaiaEngine {
         return nucleus.first?.move
     }
 
+    /// The partner's next move: real games while the opening is a common one, then Maia.
+    func reply(in position: Position, ply: Int, elo: Int, opponentElo: Int, style: OpeningPartner.Style,
+               mistakeMade: Bool) async -> OpeningPartner.Choice? {
+        if let c = OpeningPartner.choose(position, rating: elo, style: style, mistakeMade: mistakeMade) { return c }
+        if ply < OpeningPartner.maiaBlindPlies, let p = predict(position, moverElo: elo, opponentElo: opponentElo) {
+            let lines = await StockfishService.shared.analyse(position, depth: 8, multipv: 8, maxMillis: 600)
+            let best = lines.map { $0.eval.win(for: position.turn) }.max() ?? 50
+            var drops: [Move: Double] = [:]
+            for l in lines { if let m = l.move.flatMap({ Move(uci: $0) }) { drops[m] = best - l.eval.win(for: position.turn) } }
+            if !drops.isEmpty {
+                let weighed = OpeningPartner.reweigh(p.moves, drops: drops)
+                var r = Double.random(in: 0..<1) * weighed.reduce(0) { $0 + $1.weight }
+                for w in weighed {
+                    r -= w.weight
+                    if r < 0 { return .init(move: w.move, isMistake: false) }
+                }
+            }
+        }
+        return chooseMove(position, moverElo: elo, opponentElo: opponentElo).map { .init(move: $0, isMistake: false) }
+    }
+
     // MARK: Encoding
 
     static func eloBucket(_ elo: Int) -> Int32 {

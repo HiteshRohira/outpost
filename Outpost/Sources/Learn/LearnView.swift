@@ -1,15 +1,17 @@
 import SwiftUI
 
-enum LearnFlow: Identifiable {
+enum LearnFlow: Identifiable, Equatable {
     case lesson(Unit)
     case practice(Unit)
     case testOut(Unit)
+    case mix([MixItem])
 
     var id: String {
         switch self {
         case .lesson(let u): "lesson-\(u.id)"
         case .practice(let u): "practice-\(u.id)"
         case .testOut(let u): "test-\(u.id)"
+        case .mix: "mix"
         }
     }
 }
@@ -18,7 +20,13 @@ struct LearnView: View {
     @EnvironmentObject private var store: Store
     @State private var path = NavigationPath()
     @State private var flow: LearnFlow?
-    @State private var showSparring = false
+    @State private var sparring: SparringEntry?
+    @State private var resumed: SparringGameConfig?
+    /// A resumed game to open in Games once its screen has closed.
+    @State private var pendingReview: String?
+    @EnvironmentObject private var games: GamesStore
+    @EnvironmentObject private var router: Router
+    @ObservedObject private var saved = SparringSave.shared
     @State private var showCompleted = false
 
     /// Mastered units that need nothing right now. These move out of the map into the collapsed section at the end.
@@ -29,14 +37,14 @@ struct LearnView: View {
     var body: some View {
         let finished = Set(Curriculum.units.filter(isFinished).map(\.id))
         NavigationStack(path: $path) {
-            ScrollViewReader { proxy in
+            Group {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if let next = store.nextUnit {
-                            NextUpCard(unit: next) { flow = primaryFlow(for: next) }
-                                .padding(.horizontal, 16)
-                        }
-                        SparringRow { showSparring = true }
+                        TodayCard(plan: plan, start: start)
+                            .padding(.horizontal, 16)
+                        CourseRow { sparring = .openings($0) }
+                            .padding(.horizontal, 16)
+                        SparringRow { sparring = .setup }
                             .padding(.horizontal, 16)
                         ForEach(Curriculum.stages) { stage in
                             let all = Curriculum.units.filter { $0.stage == stage.id }
@@ -54,12 +62,6 @@ struct LearnView: View {
                     }
                     .padding(.vertical, 12)
                 }
-                .onAppear {
-                    if let n = store.nextUnit,
-                       Curriculum.units.prefix(while: { $0.id != n.id }).filter({ !finished.contains($0.id) }).count > 4 {
-                        proxy.scrollTo(n.id, anchor: .center)
-                    }
-                }
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Learn")
@@ -68,18 +70,47 @@ struct LearnView: View {
                     UnitDetailView(unit: u) { flow = $0 }
                 }
             }
-            .sparringSheet(isPresented: $showSparring)
+            .sparringSheet($sparring)
         }
         .fullScreenCover(item: $flow) { f in
             flowView(f)
                 .environmentObject(store)
         }
+        .fullScreenCover(item: $resumed, onDismiss: openPendingReview) { cfg in
+            SparringGameView(config: cfg) { g in
+                pendingReview = g.id
+                resumed = nil
+            }
+        }
     }
 
-    func primaryFlow(for unit: Unit) -> LearnFlow {
-        let up = store.progress(unit)
-        if !up.lessonDone { return .lesson(unit) }
-        return .practice(unit)
+    private var plan: DailyPlan {
+        DailyPlan.make(store: store, games: games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces)),
+                       unfinished: saved.current)
+    }
+
+    private func start(_ action: DailyPlan.Action) {
+        Haptics.tap()
+        switch action {
+        case .mix: flow = .mix(store.buildMix(count: max(4, Store.mixGoal - store.mixDoneToday)))
+        case .learn(let f): flow = f
+        case .resumeSparring: resumed = saved.current.flatMap { SparringGameConfig(resuming: $0) }
+        case .course(let id): sparring = .openings(id)
+        case .spar: sparring = .setup
+        case .review(let id): openReview(id)
+        }
+    }
+
+    private func openPendingReview() {
+        guard let id = pendingReview else { return }
+        pendingReview = nil
+        openReview(id)
+    }
+
+    private func openReview(_ id: String) {
+        router.tab = .games
+        // Let the tab switch land before pushing onto its stack.
+        DispatchQueue.main.async { router.openGameId = id }
     }
 
     private func flowView(_ f: LearnFlow) -> some View {
@@ -94,61 +125,28 @@ struct LearnFlowView: View {
     /// Called when a finished lesson hands off to practice.
     var onChange: (LearnFlow?) -> Void
 
+    private func go(_ next: LearnFlow) {
+        onChange(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onChange(next) }
+    }
+
     var body: some View {
         switch flow {
         case .lesson(let u):
             if u.isRulesUnit {
-                RulesLessonView(unit: u, onClose: onClose)
+                RulesLessonView(unit: u, onClose: onClose, onNext: go)
             } else {
                 LessonFlowView(unit: u) { startPractice in
-                    onChange(nil)
-                    if startPractice {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onChange(.practice(u)) }
-                    }
+                    if startPractice { go(.practice(u)) } else { onChange(nil) }
                 }
             }
         case .practice(let u):
-            PuzzleSessionView(source: .practice(u, count: 10), onClose: onClose)
+            PuzzleSessionView(source: .practice(u, count: 10), onClose: onClose, onNext: go)
         case .testOut(let u):
-            PuzzleSessionView(source: .testOut(u), onClose: onClose)
+            PuzzleSessionView(source: .testOut(u), onClose: onClose, onNext: go)
+        case .mix(let items):
+            PuzzleSessionView(source: .list(items, title: SessionSource.mixTitle), onClose: onClose, onNext: go)
         }
-    }
-}
-
-struct NextUpCard: View {
-    let unit: Unit
-    var action: () -> Void
-    @EnvironmentObject private var store: Store
-
-    var body: some View {
-        let up = store.progress(unit)
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                UnitIcon(unit: unit, state: .next, size: 54)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(up.weakSpot ? "FIX A WEAK SPOT" : "UP NEXT")
-                        .font(.caption.weight(.bold)).tracking(0.6)
-                        .foregroundStyle(up.weakSpot ? Theme.warning : Theme.accent)
-                    Text(unit.title).font(.title3.bold())
-                    if unit.isRulesUnit {
-                        Text(unit.subtitle).font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        LevelDots(level: up.level)
-                    }
-                }
-                Spacer()
-            }
-            Button(action: action) {
-                Text(ctaTitle(up))
-            }
-            .buttonStyle(PrimaryButtonStyle())
-        }
-        .card()
-    }
-
-    private func ctaTitle(_ up: UnitProgress) -> String {
-        if !up.lessonDone { return up.level == 0 ? "Start lesson" : "Continue lesson" }
-        return "Continue practice"
     }
 }
 
@@ -396,7 +394,9 @@ struct UnitDetailView: View {
         switch up.level {
         case 0: return "Start with a short lesson."
         case 1: return "Solve 3 puzzles on your own to reach Practising."
-        case 2: return "Get 8 of 10 clean to reach Solid and unlock the next unit."
+        case 2:
+            let n = Mastery.cleanSolvesToSolid(up) ?? 1
+            return "\(n) more clean solve\(n == 1 ? "" : "s") to reach Solid and unlock the next unit."
         case 3:
             if Mastery.isCheckDue(up, now: Date()) { return "A surprise check-up is waiting in your Daily mix." }
             return "A surprise check-up will show up in your Daily mix tomorrow."
