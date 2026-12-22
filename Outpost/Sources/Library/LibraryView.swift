@@ -51,7 +51,7 @@ struct LibraryView: View {
     }
 
     private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: title)
             content()
         }
@@ -87,23 +87,25 @@ struct LibraryView: View {
     private var lessons: some View {
         let finished = Set(Curriculum.units.filter(isFinished).map(\.id))
         let skipped = Set(Curriculum.units.filter(store.isSkipped).map(\.id))
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionHeader(title: "Lessons")
-                Button("What the dots mean") { showLevels = true }.font(.subheadline).foregroundStyle(Theme.accent)
-            }
-            if !store.practicedUnits.isEmpty {
-                HStack(spacing: 12) {
-                    Text("Mixed puzzles from what you've learned").font(.subheadline).foregroundStyle(Theme.quiet)
-                    Spacer(minLength: 8)
-                    Button("Start") {
-                        Haptics.tap()
-                        flow = .mix(store.buildMix(count: Store.mixGoal))
-                    }
-                    .buttonStyle(SmallButtonStyle())
-                    .accessibilityLabel("Start mixed puzzles")
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionHeader(title: "Lessons")
+                    Button("What the dots mean") { showLevels = true }.font(.subheadline).foregroundStyle(Theme.accent)
                 }
-                .row()
+                if !store.practicedUnits.isEmpty {
+                    HStack(spacing: 12) {
+                        Text("Mixed puzzles from what you've learned").font(.subheadline).foregroundStyle(Theme.quiet)
+                        Spacer(minLength: 8)
+                        Button("Start") {
+                            Haptics.tap()
+                            flow = .mix(store.buildMix(count: Store.mixGoal))
+                        }
+                        .buttonStyle(SmallButtonStyle())
+                        .accessibilityLabel("Start mixed puzzles")
+                    }
+                    .row()
+                }
             }
             ForEach(Curriculum.stages) { stage in
                 let all = Curriculum.units.filter { $0.stage == stage.id }
@@ -114,7 +116,7 @@ struct LibraryView: View {
             }
             if !finished.isEmpty {
                 FoldedUnits(title: "Completed", subtitle: "\(finished.count) unit\(finished.count == 1 ? "" : "s") done",
-                            symbol: "checkmark", tint: Theme.accent, ids: finished, isExpanded: $showCompleted)
+                            symbol: "checkmark", tint: Theme.success, ids: finished, isExpanded: $showCompleted)
             }
             if !skipped.isEmpty {
                 FoldedUnits(title: "Skipped", subtitle: "\(skipped.count) unit\(skipped.count == 1 ? "" : "s") below your starting level",
@@ -146,8 +148,9 @@ struct MistakesView: View {
             ForEach(store.state.personal) { p in
                 Button { flow = MistakeSession(items: [MixItem(puzzle: p, context: .personal)]) } label: { row(p) }
                     .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                     .listRowBackground(Color.clear)
-                    .listRowSeparatorTint(Theme.line)
+                    .listRowSeparator(.hidden)
                     .swipeActions {
                         Button("Remove", role: .destructive) { withAnimation { store.removePersonal(p.id) } }
                     }
@@ -184,9 +187,10 @@ struct MistakesView: View {
                 if let game { Text(source(game)).font(.subheadline).foregroundStyle(Theme.quiet) }
                 Text(when(p)).font(.footnote).foregroundStyle(Theme.quiet)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet).accessibilityHidden(true)
         }
-        .padding(.vertical, 4)
+        .row()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

@@ -68,7 +68,7 @@ struct OpeningsView: View {
                     .font(.text(.body)).foregroundStyle(Theme.quiet)
                 let groups = OpeningCourse.groups.filter { $0.courses.first?.side == side }
                 ForEach(groups, id: \.title) { group in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
                         if groups.count > 1 { SectionHeader(title: group.title) }
                         VStack(spacing: 0) {
                             ForEach(group.courses) { c in
@@ -116,7 +116,7 @@ private struct OpeningRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(course.name).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
                 Text(course.firstMoves).font(.move(.footnote)).foregroundStyle(Theme.quiet)
-                Text(note ?? course.tagline).font(.subheadline).foregroundStyle(note == nil ? Theme.quiet : Theme.accent)
+                Text(note ?? course.tagline).font(.subheadline).foregroundStyle(note == nil ? Theme.quiet : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.leading)
@@ -170,13 +170,14 @@ struct CourseView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(course.tagline).font(.text(.body)).foregroundStyle(Theme.quiet)
-                boardBlock
-                replies
-                if progress.gamesPlayed > 0 { MarksRow(progress: progress).row() }
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(course.tagline).font(.text(.body)).foregroundStyle(Theme.quiet)
+                    boardBlock
+                    replies
+                }
                 IdeasCard(course: course)
-                pastRounds
+                rounds
             }
             .padding(16)
         }
@@ -258,8 +259,9 @@ struct CourseView: View {
     }
 
     private var boardBlock: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 0) {
             BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
+                .padding(.trailing, -8).padding(.leading, store.state.settings.showCoordinates ? -14 : -8)
             HStack {
                 step("chevron.left", "Previous move", enabled: ply > 0) { go(to: ply - 1) }
                 Text(caption).font(.move(.subheadline)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity)
@@ -277,7 +279,7 @@ struct CourseView: View {
         }
         guard ply > 0 else { return "Start" }
         let n = (ply - 1) / 2 + 1
-        return "\(n)\(ply % 2 == 1 ? "." : "…") \(course.mainLine[ply - 1])"
+        return "\(n)\(ply % 2 == 1 ? ". " : "…")\(course.mainLine[ply - 1])"
     }
 
     private func step(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -300,21 +302,20 @@ struct CourseView: View {
     @ViewBuilder private var replies: some View {
         let list = answers
         if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: "What \(course.side.opposite.name) plays here")
-                Text("Tap one to practice against it.").font(.subheadline).foregroundStyle(Theme.quiet)
+                Text("Tap one to practice against it.").font(.subheadline).foregroundStyle(Theme.quiet).padding(.top, 2).padding(.bottom, 4)
                 ForEach(list, id: \.reply) { item in
                     Button { pick(item.reply.move) } label: {
                         HStack(spacing: 12) {
                             RoundMark(kind: reply == item.reply.move ? .chosen : .empty, size: 14)
-                            Text(course.keyPosition.numbered(item.reply.move)).font(.move(.body))
-                                .foregroundStyle(isMistake(item.reply) ? Theme.failure : Theme.ink)
+                            Text(course.keyPosition.numbered(item.reply.move)).font(.move(.body)).foregroundStyle(Theme.ink)
                             Spacer()
                             if isMistake(item.reply) { Text("a mistake").font(.text(.subheadline)).foregroundStyle(Theme.failure) }
-                            Text("\(Int((item.share * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.quiet)
+                            Text("\(Int((item.share * 100).rounded()))%").font(.number(.subheadline)).foregroundStyle(Theme.quiet)
                                 .frame(minWidth: 40, alignment: .trailing)
                         }
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 11)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -326,13 +327,14 @@ struct CourseView: View {
         }
     }
 
-    // MARK: Past rounds
+    // MARK: Your rounds
 
-    @ViewBuilder private var pastRounds: some View {
+    @ViewBuilder private var rounds: some View {
         let list = Array(games.rounds(of: course.id).prefix(8))
-        if !list.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+        if progress.gamesPlayed > 0 || !list.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: "Your rounds")
+                if progress.gamesPlayed > 0 { MarksRow(progress: progress).row() }
                 ForEach(list) { g in
                     Button { reviewing = ReviewTarget(id: g.id) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -340,7 +342,7 @@ struct CourseView: View {
                             Spacer(minLength: 8)
                             Text(g.endTime.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(Theme.quiet)
                         }
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 11)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -355,7 +357,7 @@ struct CourseView: View {
     private var playButton: some View {
         VStack(spacing: 8) {
             if !isChosen, let other = store.chosenOpening(course.side) {
-                Text("This replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(Theme.quiet)
+                Text("This replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
             }
             if let unfinished, reply == nil {
                 Button("Resume your round") { launch = SparringGameConfig(resuming: unfinished).map { SparringLaunch(config: $0) } }
@@ -415,7 +417,7 @@ private struct IdeasCard: View {
             SectionHeader(title: "The plan")
             ForEach(Array(course.ideas.enumerated()), id: \.offset) { i, idea in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(i + 1)").font(.text(.body, .semibold)).foregroundStyle(Theme.accent)
+                    Text("\(i + 1)").font(.number(.body)).foregroundStyle(Theme.quiet)
                     Text(idea).font(.text(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -468,28 +470,37 @@ struct RehearsalView: View {
             HStack {
                 CloseButton { work?.cancel(); dismiss() }
                 Spacer()
-                Text(course.name).font(.text(.headline, .semibold))
-                Spacer()
-                Button("Skip") { work?.cancel(); onDone() }.font(.subheadline).opacity(canClose ? 0 : 1).disabled(canClose)
-                    .frame(minWidth: 36)
+                if !canClose {
+                    Button("Skip") { work?.cancel(); onDone() }.font(.subheadline).foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 36)
+                }
             }
+            .overlay { Text(course.name).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 52) }
             .padding(.horizontal, 12)
             .padding(.top, 4)
             ProgressCapsule(value: Double(finished ? steps : step), total: Double(steps)).padding(.horizontal, 16).padding(.vertical, 12)
             BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
                 .padding(.trailing, 8).padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
                 .layoutPriority(1)
-            VStack(alignment: .leading, spacing: 12) {
-                Text(headline).font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
-                Text(note).font(.text(.body)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(headline).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                        Text(note).font(.text(.body)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+                .scrollBounceBehavior(.basedOnSize)
                 if finished {
-                    Button(doneTitle, action: onDone).buttonStyle(PrimaryButtonStyle())
-                    Button(arrows ? "Again, without the arrows" : "Again") { arrows = false; begin() }.buttonStyle(QuietButtonStyle())
+                    VStack(spacing: 4) {
+                        Button(doneTitle, action: onDone).buttonStyle(PrimaryButtonStyle())
+                        Button(arrows ? "Again, without the arrows" : "Again") { arrows = false; begin() }.buttonStyle(QuietButtonStyle())
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
             .animation(.smooth(duration: 0.25), value: finished)
         }
         .page()
@@ -581,23 +592,28 @@ struct OpeningVerdict: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let leveledUpTo {
-                Text("Level \(leveledUpTo). Your partner is stronger now.").font(.text(.headline, .semibold)).foregroundStyle(Theme.accent)
+                Text("Level \(leveledUpTo). Your partner is stronger now.").font(.text(.headline, .semibold)).foregroundStyle(Theme.success)
             }
             Text(title).font(.text(.title3, .semibold)).foregroundStyle(debrief.isGood ? Theme.ink : Theme.failure)
             if let why { Text(why).font(.text(.subheadline)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
-            ForEach(debrief.moments.prefix(3), id: \.self) { m in
-                Button { onJump(m.ply) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("\(positions[m.ply].fullmoveNumber)").font(.move(.subheadline)).foregroundStyle(Theme.failure)
-                            .padding(5).overlay(Circle().strokeBorder(Theme.failure, lineWidth: 1.3))
-                        Text(sentence(m)).font(.text(.body)).foregroundStyle(Theme.ink)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
+            if !debrief.moments.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(debrief.moments.prefix(3), id: \.self) { m in
+                        Button { onJump(m.ply) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text("\(positions[m.ply].fullmoveNumber)").font(.number(.body, .semibold)).foregroundStyle(Theme.failure)
+                                Text(sentence(m)).font(.text(.body)).foregroundStyle(Theme.ink)
+                                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.vertical, 11)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .overlay(alignment: .bottom) { Hairline() }
+                        .accessibilityHint("Shows the position")
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows the position")
             }
             if debrief.moments.isEmpty, debrief.punished > 0 {
                 Text("You made the most of your partner's mistake.").font(.text(.body)).foregroundStyle(Theme.ink)
@@ -653,7 +669,7 @@ struct OpeningChoices: View {
                 if let course {
                     MiniBoard(position: course.keyPosition, orientation: side).frame(width: 64, height: 64).accessibilityHidden(true)
                 } else {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    RoundedRectangle(cornerRadius: Theme.boardRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1)
                         .overlay(Image(systemName: "plus").foregroundStyle(Theme.accent))
                         .frame(width: 64, height: 64)
                 }
