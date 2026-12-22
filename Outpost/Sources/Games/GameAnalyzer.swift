@@ -107,6 +107,7 @@ final class GameAnalyzer: ObservableObject {
                     // (no best move, so it never becomes a key moment). Give up if many fail.
                     if Task.isCancelled { return nil }
                     misses += 1
+                    Log.engine.error("No engine result at ply \(i) (miss \(misses))")
                     if misses > max(2, n / 10) { return nil }
                     evals[i] = i > 0 ? evals[i - 1] : .level
                 }

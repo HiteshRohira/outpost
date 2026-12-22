@@ -79,22 +79,29 @@ final class SparringController: ObservableObject {
     let userColor: PieceColor
     let opponentBand: Int
     let userElo: Int
-    let startedAt = Date()
+    let startedAt: Date
 
     @Published private(set) var thinking = false
     @Published private(set) var result: SparringResult?
     @Published private(set) var moves: [Move] = []
     @Published private(set) var engineMissing = false
+    /// Set once the game is over, unless it was too short to keep.
+    @Published private(set) var finishedGame: ChessGame?
 
     private var positions: [Position] = [.start]
     private var replyTask: Task<Void, Never>?
+    private var username = ""
+    private var onFinish: ((ChessGame) -> Void)?
 
-    init(userColor: PieceColor, opponentBand: Int, userElo: Int) {
-        self.userColor = userColor
-        self.opponentBand = opponentBand
-        self.userElo = userElo
-        board = BoardModel(position: .start, orientation: userColor)
-        board.userColor = userColor
+    init(config: SparringGameConfig) {
+        userColor = config.userColor
+        opponentBand = config.band
+        userElo = config.userElo
+        startedAt = config.startedAt
+        board = BoardModel(position: .start, orientation: config.userColor)
+        board.userColor = config.userColor
+        for m in config.playedMoves { record(m) }
+        board.replay(config.playedMoves)
         board.onUserMove = { [weak self] m in self?.userPlayed(m) }
     }
 
@@ -106,21 +113,38 @@ final class SparringController: ObservableObject {
         return moves.count > first ? (moves.count - first + 1) / 2 : 0
     }
 
-    func start() {
-        Sounds.play(.start)
-        if userColor == .black { scheduleReply() }
+    /// Begins or resumes the game. `onFinish` gets the finished game as soon as it ends.
+    func start(username: String, onFinish: @escaping (ChessGame) -> Void) {
+        self.username = username
+        self.onFinish = onFinish
+        guard result == nil, !thinking else { return }
+        if moves.isEmpty { Sounds.play(.start) }
+        // The app may have quit between the last move and the result.
+        if !moves.isEmpty, checkGameOver() { return }
+        if position.turn != userColor { scheduleReply() }
     }
 
-    func stop() { replyTask?.cancel() }
+    func stop() {
+        replyTask?.cancel()
+        thinking = false
+    }
 
     private func userPlayed(_ m: Move) {
         record(m)
+        save()
         if !checkGameOver() { scheduleReply() }
     }
 
     private func record(_ m: Move) {
         positions.append(position.applying(m))
         moves.append(m)
+    }
+
+    /// Keeps the game for later. Before the user's first move there is nothing worth keeping.
+    private func save() {
+        guard userMoveCount > 0 else { SparringSave.shared.clear(); return }
+        SparringSave.shared.store(SavedSparringGame(startedAt: startedAt, userColor: userColor, band: opponentBand,
+                                                    userElo: userElo, moves: moves.map(\.uci)))
     }
 
     private func scheduleReply() {
@@ -146,11 +170,13 @@ final class SparringController: ObservableObject {
             guard let self, !Task.isCancelled, self.position == pos else { return }
             self.thinking = false
             guard let move else {
+                Log.sparring.error("Maia returned no move at ply \(ply)")
                 self.engineMissing = true
                 return
             }
             self.board.play(move)
             self.record(move)
+            self.save()
             if !self.checkGameOver() { self.board.interactive = true }
         }
     }
@@ -167,6 +193,7 @@ final class SparringController: ObservableObject {
             moves.removeLast()
             positions.removeLast()
         }
+        save()
         board.interactive = true
         Haptics.tap()
     }
@@ -200,8 +227,16 @@ final class SparringController: ObservableObject {
     }
 
     private func finish(_ r: SparringResult) {
+        Log.sparring.info("Game over: \(r.title, privacy: .public) by \(r.reason, privacy: .public) after \(self.moves.count) plies, partner \(self.opponentBand)")
         board.interactive = false
-        withAnimation(.smooth) { result = r }
+        // Save the finished game before dropping the unfinished copy.
+        let game = moves.count >= 2 ? makeGame(r) : nil
+        if let game { onFinish?(game) }
+        SparringSave.shared.clear()
+        withAnimation(.smooth) {
+            finishedGame = game
+            result = r
+        }
         switch r.kind {
         case .win: Haptics.success()
         case .loss: Haptics.failure()
@@ -212,8 +247,7 @@ final class SparringController: ObservableObject {
     }
 
     /// The finished game as a ChessGame, ready for Stockfish review in Games.
-    func makeGame(username: String) -> ChessGame? {
-        guard let result, !moves.isEmpty else { return nil }
+    private func makeGame(_ result: SparringResult) -> ChessGame {
         let me = username.isEmpty ? "You" : username
         let partner = "Sparring \(SparringLevel.label(opponentBand))"
         let codes = result.codes(userColor: userColor)
@@ -267,6 +301,8 @@ struct SparringSetupView: View {
     @AppStorage("sparring.side") private var storedSide = SparringSide.random.rawValue
     @State private var band = 1200
     @State private var game: SparringGameConfig?
+    @State private var confirmReplace = false
+    @ObservedObject private var saved = SparringSave.shared
 
     private var bandIndex: Int { SparringLevel.bands.firstIndex(of: band) ?? 2 }
 
@@ -274,6 +310,22 @@ struct SparringSetupView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if let unfinished = saved.current {
+                        VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Unfinished game").font(.headline)
+                                Text(unfinished.summary)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Button("Resume game") { resume(unfinished) }
+                                .buttonStyle(PrimaryButtonStyle())
+                                .disabled(!MaiaEngine.isBundled)
+                        }
+                        .card()
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         Image(systemName: "person.2.fill")
                             .font(.title)
@@ -303,7 +355,7 @@ struct SparringSetupView: View {
                             Button {
                                 withAnimation { band = SparringLevel.band(for: r) }
                             } label: {
-                                Label("Your chess.com rating: \(r)", systemImage: "person.crop.circle")
+                                Label("Your chess.com rating: \(String(r))", systemImage: "person.crop.circle")
                                     .font(.footnote)
                             }
                             .buttonStyle(.plain)
@@ -327,13 +379,19 @@ struct SparringSetupView: View {
                             .foregroundStyle(Theme.warning)
                     }
 
-                    Button("Start game") {
-                        storedBand = band
-                        let side = (SparringSide(rawValue: storedSide) ?? .random).resolve()
-                        game = SparringGameConfig(userColor: side, band: band,
-                                                  userElo: suggestedRating ?? SparringLevel.elo(band))
+                    Group {
+                        if saved.current == nil {
+                            Button("Start game", action: startNew)
+                                .buttonStyle(PrimaryButtonStyle())
+                        } else {
+                            Button("Start a new game") { confirmReplace = true }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .confirmationDialog("Start a new game? Your unfinished game will be deleted.",
+                                                    isPresented: $confirmReplace, titleVisibility: .visible) {
+                                    Button("Delete it and start new", role: .destructive, action: startNew)
+                                }
+                        }
                     }
-                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!MaiaEngine.isBundled)
                 }
                 .padding(16)
@@ -355,6 +413,26 @@ struct SparringSetupView: View {
             }
         }
     }
+
+    private func startNew() {
+        SparringSave.shared.clear()
+        storedBand = band
+        let side = (SparringSide(rawValue: storedSide) ?? .random).resolve()
+        game = SparringGameConfig(userColor: side, band: band,
+                                  userElo: suggestedRating ?? SparringLevel.elo(band))
+    }
+
+    private func resume(_ unfinished: SavedSparringGame) {
+        guard let moves = unfinished.replay() else {
+            Log.sparring.error("Saved game has a move that doesn't fit: \(unfinished.moves.joined(separator: " "), privacy: .public)")
+            Haptics.warning()
+            SparringSave.shared.clear()
+            return
+        }
+        Log.sparring.info("Resuming after \(moves.count) plies")
+        game = SparringGameConfig(userColor: unfinished.userColor, band: unfinished.band, userElo: unfinished.userElo,
+                                  startedAt: unfinished.startedAt, playedMoves: moves)
+    }
 }
 
 struct SparringGameConfig: Identifiable {
@@ -362,6 +440,9 @@ struct SparringGameConfig: Identifiable {
     let userColor: PieceColor
     let band: Int
     let userElo: Int
+    var startedAt = Date()
+    /// Moves already on the board when resuming.
+    var playedMoves: [Move] = []
 }
 
 // MARK: - Game
@@ -371,6 +452,7 @@ struct SparringGameView: View {
     var onReview: (ChessGame) -> Void
 
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller: SparringController
     @State private var confirmResign = false
@@ -378,9 +460,7 @@ struct SparringGameView: View {
     init(config: SparringGameConfig, onReview: @escaping (ChessGame) -> Void) {
         self.config = config
         self.onReview = onReview
-        _controller = StateObject(wrappedValue: SparringController(userColor: config.userColor,
-                                                                   opponentBand: config.band,
-                                                                   userElo: config.userElo))
+        _controller = StateObject(wrappedValue: SparringController(config: config))
     }
 
     var body: some View {
@@ -403,17 +483,17 @@ struct SparringGameView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
         }
-        .background(Color(.systemBackground))
-        .onAppear { controller.start() }
-        .onDisappear { controller.stop() }
-        .confirmationDialog("Resign this game?", isPresented: $confirmResign, titleVisibility: .visible) {
-            Button("Resign", role: .destructive) { controller.resign() }
+        .background(Color(.systemGroupedBackground))
+        .onAppear {
+            controller.start(username: store.state.settings.username) { games.addLocalGame($0) }
         }
+        .onDisappear { controller.stop() }
     }
 
     private var topBar: some View {
         HStack {
             Button {
+                // Saved after every move, so it can be resumed from the setup screen this returns to.
                 controller.stop()
                 dismiss()
             } label: {
@@ -460,12 +540,14 @@ struct SparringGameView: View {
                 VStack(spacing: 4) {
                     Text(r.title).font(.title2.weight(.bold))
                         .foregroundStyle(r.kind == .win ? Theme.success : r.kind == .loss ? Theme.failure : .primary)
-                    Text("\(r.reason) · \((controller.moves.count + 1) / 2) moves")
+                    let count = (controller.moves.count + 1) / 2
+                    Text("\(r.reason) · \(count) move\(count == 1 ? "" : "s")\(controller.finishedGame == nil ? "" : " · Saved to Games")")
                         .font(.subheadline).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
                 .card()
-                if controller.moves.count >= 2, let g = controller.makeGame(username: store.state.settings.username) {
+                if let g = controller.finishedGame {
                     Button {
                         onReview(g)
                     } label: {
@@ -497,7 +579,80 @@ struct SparringGameView: View {
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .disabled(controller.moves.isEmpty)
+                .confirmationDialog("Resign this game?", isPresented: $confirmResign, titleVisibility: .visible) {
+                    Button("Resign", role: .destructive) { controller.resign() }
+                }
             }
         }
+    }
+}
+
+// MARK: - Launching
+
+/// Presents sparring setup and, once a game is over, hands it to Games for review.
+/// Shared by Learn and Train so both open the same flow.
+private struct SparringSheet: ViewModifier {
+    @Binding var isPresented: Bool
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var router: Router
+    @EnvironmentObject private var games: GamesStore
+    /// Game to open in Games once the sheet (and the game screen on top of it) has fully closed.
+    @State private var pendingReview: String?
+
+    /// Latest chess.com rating (rapid first), used to pitch the partner at the user's level.
+    private var chessComRating: Int? {
+        let mine = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
+            .filter { $0.source == .chesscom && $0.userColorKnown }
+        return (mine.first { $0.timeClass == "rapid" } ?? mine.first)?.user.rating
+    }
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: openPendingReview) {
+            SparringSetupView(suggestedRating: chessComRating) { game in
+                Log.sparring.info("Review requested for \(game.id, privacy: .public), \(game.parsed?.moves.count ?? -1) plies")
+                pendingReview = game.id
+                isPresented = false
+            }
+            .environmentObject(store)
+            .environmentObject(games)
+        }
+    }
+
+    /// Switching tabs and pushing the review while the sheet and game screen are still animating away
+    /// can leave the Games screen half-drawn and stuck, so wait until the dismissal has finished.
+    private func openPendingReview() {
+        guard let id = pendingReview else { return }
+        pendingReview = nil
+        Log.sparring.info("Sheet dismissed, opening review for \(id, privacy: .public)")
+        router.tab = .games
+        // Let the tab switch land before pushing onto its stack.
+        DispatchQueue.main.async { router.openGameId = id }
+    }
+}
+
+extension View {
+    func sparringSheet(isPresented: Binding<Bool>) -> some View {
+        modifier(SparringSheet(isPresented: isPresented))
+    }
+}
+
+/// The "Spar with Maia" entry point card.
+struct SparringRow: View {
+    var action: () -> Void
+    @ObservedObject private var saved = SparringSave.shared
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            if let game = saved.current {
+                RowCard(symbol: "person.2.fill", title: "Resume your game with Maia", subtitle: game.summary)
+            } else {
+                RowCard(symbol: "person.2.fill", title: "Spar with Maia",
+                        subtitle: "A full game against a human-like partner at your level")
+            }
+        }
+        .buttonStyle(PressableStyle())
     }
 }

@@ -149,7 +149,10 @@ final class GamesStore: ObservableObject {
         foregroundTask = Task {
             let items = ShareInbox.pending()
             if !items.isEmpty { await consumeInbox(items, username: user) }
+            // A successful refresh clears the error line; keep a failed share visible.
+            let shareError = lastError
             await refreshIfStale(username: user, announce: true)
+            if lastError == nil { lastError = shareError }
             foregroundTask = nil
         }
     }
@@ -174,9 +177,10 @@ final class GamesStore: ObservableObject {
     func game(_ id: String) -> ChessGame? { games.first { $0.id == id } }
 
     /// Saves a game played inside the app (sparring) so it can be reviewed like any other.
+    /// Written right away: this is the only copy, unlike imported games.
     func addLocalGame(_ g: ChessGame) {
         upsert(g)
-        scheduleSave()
+        writeNow()
     }
 
     /// Games to show for this username: theirs plus anything pasted or played here.
@@ -281,10 +285,10 @@ final class GamesStore: ObservableObject {
     /// Analyzes up to `maxCount` recent unanalyzed games sequentially, saving each as it completes.
     func startBatchAnalysis(from list: [ChessGame], level: AnalysisLevel, benchmarkMsPerMove: Double?, maxCount: Int = 5) {
         guard batchTask == nil else { return }
-        let queue: [(game: ChessGame, pgn: PGNGame)] = list.compactMap { g in
+        let queue: [(game: ChessGame, pgn: PGNGame)] = Array(list.lazy.compactMap { g in
             guard g.analysis == nil, let pgn = g.parsed, pgn.moves.count >= 2 else { return nil }
             return (g, pgn)
-        }.prefix(maxCount).map { $0 }
+        }.prefix(maxCount))
 
         guard !queue.isEmpty else { return }
         batchRunId += 1
@@ -442,7 +446,7 @@ final class GamesStore: ObservableObject {
         }
         ShareInbox.remove(handled)
         if let g = last {
-            banner = Banner(gameId: g.id, text: "Game vs \(g.opponent.username) — Analyze?")
+            banner = Banner(gameId: g.id, text: "Game added vs \(g.opponent.username)")
         } else if let failure {
             lastError = failure.errorDescription
         }
@@ -463,15 +467,11 @@ final class GamesStore: ObservableObject {
     }
 
     private func merge(_ list: [ChessComGame], username: String) {
-        var changed = false
-        for raw in list {
-            guard let g = Self.game(from: raw, username: username) else { continue }
-            if games.contains(where: { $0.id == g.id }) { continue }
-            games.append(g)
-            changed = true
-        }
-        guard changed else { return }
-        games.sort { $0.endTime > $1.endTime }
+        // Months can hold thousands of games: collect first, then publish once.
+        var known = Set(games.map(\.id))
+        let added = list.compactMap { Self.game(from: $0, username: username) }.filter { known.insert($0.id).inserted }
+        guard !added.isEmpty else { return }
+        games = (games + added).sorted { $0.endTime > $1.endTime }
         prune()
     }
 
@@ -502,7 +502,7 @@ final class GamesStore: ObservableObject {
         guard let seen = file.lastSeen[key] else { return }
         // Don't replace a banner that's already showing (e.g. a shared game).
         if announce, banner == nil, newest.endTime > seen, newest.analysis == nil {
-            banner = Banner(gameId: newest.id, text: "New game vs \(newest.opponent.username) — Analyze?")
+            banner = Banner(gameId: newest.id, text: "New game vs \(newest.opponent.username)")
         }
     }
 

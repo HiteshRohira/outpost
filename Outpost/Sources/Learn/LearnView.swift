@@ -18,8 +18,16 @@ struct LearnView: View {
     @EnvironmentObject private var store: Store
     @State private var path = NavigationPath()
     @State private var flow: LearnFlow?
+    @State private var showSparring = false
+    @State private var showCompleted = false
+
+    /// Mastered units that need nothing right now. These move out of the map into the collapsed section at the end.
+    private func isFinished(_ unit: Unit) -> Bool {
+        store.unitState(unit) == .done && !store.progress(unit).weakSpot
+    }
 
     var body: some View {
+        let finished = Set(Curriculum.units.filter(isFinished).map(\.id))
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -28,15 +36,27 @@ struct LearnView: View {
                             NextUpCard(unit: next) { flow = primaryFlow(for: next) }
                                 .padding(.horizontal, 16)
                         }
+                        SparringRow { showSparring = true }
+                            .padding(.horizontal, 16)
                         ForEach(Curriculum.stages) { stage in
-                            StageSection(stage: stage)
+                            let all = Curriculum.units.filter { $0.stage == stage.id }
+                            let open = all.filter { !finished.contains($0.id) }
+                            if !open.isEmpty {
+                                StageSection(stage: stage, units: open,
+                                             doneCount: all.count - open.count, totalCount: all.count)
+                                    .padding(.horizontal, 16)
+                            }
+                        }
+                        if !finished.isEmpty {
+                            CompletedSection(finished: finished, isExpanded: $showCompleted)
                                 .padding(.horizontal, 16)
                         }
                     }
                     .padding(.vertical, 12)
                 }
                 .onAppear {
-                    if let n = store.nextUnit, Curriculum.index(of: n.id) ?? 0 > 4 {
+                    if let n = store.nextUnit,
+                       Curriculum.units.prefix(while: { $0.id != n.id }).filter({ !finished.contains($0.id) }).count > 4 {
                         proxy.scrollTo(n.id, anchor: .center)
                     }
                 }
@@ -48,6 +68,7 @@ struct LearnView: View {
                     UnitDetailView(unit: u) { flow = $0 }
                 }
             }
+            .sparringSheet(isPresented: $showSparring)
         }
         .fullScreenCover(item: $flow) { f in
             flowView(f)
@@ -133,17 +154,26 @@ struct NextUpCard: View {
 
 struct StageSection: View {
     let stage: Stage
-    @EnvironmentObject private var store: Store
+    /// The units to draw, in curriculum order.
+    let units: [Unit]
+    /// When set, shows how much of the stage is done (e.g. "2 of 6 done").
+    var doneCount = 0
+    var totalCount = 0
 
     var body: some View {
-        let units = Curriculum.units.filter { $0.stage == stage.id }
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(stage.title).font(.headline)
-                Text(stage.subtitle).font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(stage.title).font(.headline)
+                    Text(stage.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if doneCount > 0 {
+                    Text("\(doneCount) of \(totalCount) done").font(.caption).foregroundStyle(.secondary)
+                }
             }
             .padding(.bottom, 10)
-            .padding(.leading, 4)
+            .padding(.horizontal, 4)
             VStack(spacing: 0) {
                 ForEach(Array(units.enumerated()), id: \.element.id) { i, unit in
                     NavigationLink(value: unit.id) {
@@ -159,6 +189,51 @@ struct StageSection: View {
     }
 }
 
+/// Finished units, grouped by stage, behind a header that starts collapsed.
+struct CompletedSection: View {
+    let finished: Set<String>
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button {
+                Haptics.tap()
+                withAnimation(.smooth(duration: 0.3)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.success)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Completed").font(.body.weight(.semibold)).foregroundStyle(.primary)
+                        Text("\(finished.count) unit\(finished.count == 1 ? "" : "s") done")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .card()
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+
+            if isExpanded {
+                ForEach(Curriculum.stages) { stage in
+                    let units = Curriculum.units.filter { $0.stage == stage.id && finished.contains($0.id) }
+                    if !units.isEmpty {
+                        StageSection(stage: stage, units: units)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+}
+
 struct PathNode: View {
     let unit: Unit
     let isFirst: Bool
@@ -169,14 +244,8 @@ struct PathNode: View {
         let state = store.unitState(unit)
         let up = store.progress(unit)
         HStack(spacing: 14) {
-            ZStack {
-                VStack(spacing: 0) {
-                    Rectangle().fill(isFirst ? .clear : lineColor(state)).frame(width: 3)
-                    Rectangle().fill(isLast ? .clear : lineColor(state)).frame(width: 3)
-                }
-                UnitIcon(unit: unit, state: state, size: 44, level: up.level)
-            }
-            .frame(width: 52)
+            UnitIcon(unit: unit, state: state, size: 44, level: up.level)
+                .frame(width: 52)
             VStack(alignment: .leading, spacing: 4) {
                 Text(unit.title)
                     .font(.body.weight(.semibold))
@@ -205,8 +274,17 @@ struct PathNode: View {
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
         }
+        .padding(.vertical, 6)
+        .frame(minHeight: 66)
+        // Behind the row, so the line always runs its full height even when large text makes it taller.
+        .background(alignment: .leading) {
+            VStack(spacing: 0) {
+                Rectangle().fill(isFirst ? .clear : lineColor(state)).frame(width: 3)
+                Rectangle().fill(isLast ? .clear : lineColor(state)).frame(width: 3)
+            }
+            .frame(width: 52)
+        }
         .padding(.horizontal, 12)
-        .frame(height: 66)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

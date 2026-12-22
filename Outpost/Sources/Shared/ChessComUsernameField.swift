@@ -44,8 +44,9 @@ struct ChessComUsernameField: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill))
                 }
             }
-            if let problem {
+            if let problem = problem ?? nameProblem {
                 Text(problem).font(.caption).foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         // Only for pastes / shares (a jump of several characters), not while typing.
@@ -53,6 +54,13 @@ struct ChessComUsernameField: View {
             if new.count - old.count > 1 { normalize(new) } else if problem != nil { problem = nil }
         }
         .onDisappear { resolveTask?.cancel() }
+    }
+
+    /// Why a typed name can't be used. Waits for a few characters, and leaves links to `normalize`.
+    private var nameProblem: String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !resolving, t.count >= 3, !t.contains("/"), ChessComProfile.username(from: t) == nil else { return nil }
+        return "Use 3–25 letters, numbers, - or _. No spaces."
     }
 
     /// Turns a pasted/typed link into the bare username.

@@ -430,6 +430,11 @@ final class Store: ObservableObject {
         return out
     }
 
+    /// Keeps puzzles already shown elsewhere (e.g. as lesson examples) out of practice picks.
+    func markSeen(_ puzzles: some Sequence<Puzzle>) {
+        state.seen.formUnion(puzzles.map(\.id))
+    }
+
     private func scheduleReview(_ id: String, at t: Date) {
         state.reviews[id] = ReviewItem(puzzleId: id, stage: 0, due: t.addingTimeInterval(Mastery.reviewIntervals[0] * 86400))
     }

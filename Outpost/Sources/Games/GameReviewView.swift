@@ -124,8 +124,8 @@ struct GameReviewView: View {
         let n = parsed.moves.count
         let cls: MoveClass? = ply > 0 ? analysis?.classes[safe: ply - 1] : nil
         return HStack(spacing: 4) {
-            stepButton("backward.end.fill", enabled: ply > 0) { go(0) }
-            stepButton("chevron.left", enabled: ply > 0) { go(ply - 1) }
+            stepButton("backward.end.fill", label: "First move", enabled: ply > 0) { go(0) }
+            stepButton("chevron.left", label: "Previous move", enabled: ply > 0) { go(ply - 1) }
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
                     Text(ply == 0 ? "Start" : parsed.moveLabel(ply - 1))
@@ -144,15 +144,15 @@ struct GameReviewView: View {
             }
             .frame(maxWidth: .infinity)
             .contentTransition(.numericText())
-            stepButton("chevron.right", enabled: ply < n) { go(ply + 1) }
-            stepButton("forward.end.fill", enabled: ply < n) { go(n) }
+            stepButton("chevron.right", label: "Next move", enabled: ply < n) { go(ply + 1) }
+            stepButton("forward.end.fill", label: "Last move", enabled: ply < n) { go(n) }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 6)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
-    private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
@@ -163,6 +163,7 @@ struct GameReviewView: View {
         .foregroundStyle(enabled ? Theme.accent : Color.secondary.opacity(0.4))
         .disabled(!enabled)
         .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
@@ -208,7 +209,7 @@ struct GameReviewView: View {
                     Label("Analyzing · Depth \(analyzer.activeLevel.depth)", systemImage: "cpu")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    if let rem = analyzer.estimatedRemainingSeconds {
+                    if analyzer.progress > 0, let rem = analyzer.estimatedRemainingSeconds {
                         Text(AnalysisLevel.formatRemaining(rem))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -267,7 +268,7 @@ struct GameReviewView: View {
         let mine = game.userColor == .white ? a.whiteAccuracy : a.blackAccuracy
         let theirs = game.userColor == .white ? a.blackAccuracy : a.whiteAccuracy
         let userMoves = a.classes.enumerated().filter { ($0.offset % 2 == 0) == (startTurn == game.userColor) }.map(\.element)
-        return HStack(spacing: 10) {
+        return TileRow {
             StatTile(value: "\(Int(mine.rounded()))", label: "Your accuracy", symbol: "scope")
             StatTile(value: "\(Int(theirs.rounded()))", label: "Opponent", symbol: "person", tint: .secondary)
             StatTile(value: "\(userMoves.filter(\.isError).count)", label: "Mistakes", symbol: "exclamationmark.circle",
@@ -308,7 +309,7 @@ struct GameReviewView: View {
         } label: {
             Label("All moves", systemImage: "list.number")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
         }
         .tint(Theme.accent)
         .card()
@@ -342,8 +343,16 @@ struct GameReviewView: View {
     // MARK: Actions
 
     private func setUp() {
-        guard parsed == nil, let g = game else { if game == nil { invalid = true }; return }
-        guard let p = ParsedGame(g) else { invalid = true; return }
+        guard parsed == nil, let g = game else {
+            if game == nil { Log.review.error("Game \(gameId, privacy: .public) not found"); invalid = true }
+            return
+        }
+        guard let p = ParsedGame(g) else {
+            Log.review.error("Game \(gameId, privacy: .public) didn't parse (source \(g.source.rawValue, privacy: .public))")
+            invalid = true
+            return
+        }
+        Log.review.info("Review ready: \(gameId, privacy: .public), \(p.moves.count) plies")
         parsed = p
         board.interactive = false
         board.orientation = g.userColor
@@ -402,10 +411,15 @@ struct GameReviewView: View {
         defer { games.endReviewAnalysis(gameId) }
         let level = store.state.settings.analysisLevel
         let bench = store.state.settings.benchmarkMsPerMove
+        Log.review.info("Analysis started: \(gameId, privacy: .public) at depth \(level.depth)")
+        let started = Date()
         if let a = await analyzer.run(game: g, level: level, benchmarkMsPerMove: bench) {
+            Log.review.info("Analysis finished: \(gameId, privacy: .public) in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
             games.setAnalysis(a, for: gameId)
             Haptics.success()
             decorate()
+        } else {
+            Log.review.error("Analysis ended without a result: \(gameId, privacy: .public) after \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s, cancelled \(Task.isCancelled)")
         }
     }
 
@@ -445,7 +459,7 @@ private struct PlayerStrip: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             if let r = player.rating {
-                Text("\(r)").font(.subheadline).foregroundStyle(.secondary)
+                Text(verbatim: "\(r)").font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
             if let result, result != .unknown {

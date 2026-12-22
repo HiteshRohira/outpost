@@ -7,6 +7,7 @@ struct OutpostApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        HangWatch.shared.start()
         PuzzleBank.shared.load()
         _store = StateObject(wrappedValue: Store())
     }

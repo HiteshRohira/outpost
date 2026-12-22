@@ -110,7 +110,12 @@ final class BoardModel: ObservableObject {
         return Set(legalMoves(from: s).map(\.to))
     }
 
-    func play(_ m: Move, animated: Bool = true, outcomeSound: Bool = true) {
+    /// Plays earlier moves in one go, without sound or animation, keeping them undoable (resuming a game).
+    func replay(_ moves: [Move]) {
+        for m in moves { play(m, animated: false, silent: true) }
+    }
+
+    func play(_ m: Move, animated: Bool = true, outcomeSound: Bool = true, silent: Bool = false) {
         history.append(Snapshot(position: position, pieces: pieces, lastMove: lastMove))
         let before = position
         let isCapture = before.isCapture(m)
@@ -137,6 +142,7 @@ final class BoardModel: ObservableObject {
             selected = nil
             pendingPromotion = nil
         }
+        if silent { return }
         if isCapture { Haptics.capture() } else { Haptics.move() }
         if outcomeSound { Sounds.playMove(m, from: before, to: next) } else { Sounds.play(Sounds.moveEffect(m, in: before)) }
     }
