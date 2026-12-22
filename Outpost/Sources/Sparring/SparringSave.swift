@@ -41,16 +41,18 @@ final class SparringSave: ObservableObject {
 
     @Published private(set) var current: SavedSparringGame?
     private static let key = "sparring.current"
+    private let defaults: UserDefaults
 
-    private init() {
-        guard let data = UserDefaults.standard.data(forKey: Self.key) else { return }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        guard let data = defaults.data(forKey: Self.key) else { return }
         current = try? JSONDecoder().decode(SavedSparringGame.self, from: data)
         if current == nil { Log.sparring.error("Saved game couldn't be read") }
     }
 
     func store(_ game: SavedSparringGame) {
         current = game
-        if let data = try? JSONEncoder().encode(game) { UserDefaults.standard.set(data, forKey: Self.key) }
+        if let data = try? JSONEncoder().encode(game) { defaults.set(data, forKey: Self.key) }
     }
 
     /// Clears the game that started then, and leaves any newer one alone.
@@ -60,6 +62,11 @@ final class SparringSave: ObservableObject {
 
     func clear() {
         current = nil
-        UserDefaults.standard.removeObject(forKey: Self.key)
+        defaults.removeObject(forKey: Self.key)
     }
+}
+
+extension ChessGame {
+    /// A finished sparring game's id, so it can be matched with its unfinished copy.
+    static func sparringId(startedAt: Date) -> String { "sparring-\(Int(startedAt.timeIntervalSince1970))" }
 }

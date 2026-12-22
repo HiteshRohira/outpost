@@ -159,6 +159,7 @@ final class SparringController: ObservableObject {
     func stop() {
         replyTask?.cancel()
         thinking = false
+        onFinish = nil
     }
 
     private func userPlayed(_ m: Move) {
@@ -277,7 +278,10 @@ final class SparringController: ObservableObject {
         // The unfinished copy goes only once the finished game is safely on disk.
         let game = moves.count >= 2 && newMoveCount > 0 ? makeGame(r) : nil
         let started = fromPly == nil ? startedAt : nil
-        if let game { onFinish?(game) { SparringSave.shared.clear(startedAt: started) } }
+        // Let go of the callback: it holds the screen, which holds this.
+        let report = onFinish
+        onFinish = nil
+        if let game { report?(game) { SparringSave.shared.clear(startedAt: started) } }
         else { SparringSave.shared.clear(startedAt: started) }
         withAnimation(.smooth) {
             finishedGame = game
@@ -329,7 +333,7 @@ final class SparringController: ObservableObject {
                                rating: userColor == .white ? nil : opponentRating, result: codes.white)
         let black = GamePlayer(username: userColor == .black ? me : partner,
                                rating: userColor == .black ? nil : opponentRating, result: codes.black)
-        return ChessGame(id: "sparring-\(Int(startedAt.timeIntervalSince1970))", url: nil, pgn: pgn,
+        return ChessGame(id: ChessGame.sparringId(startedAt: startedAt), url: nil, pgn: pgn,
                          endTime: Date(), timeClass: "sparring", white: white, black: black,
                          userColor: userColor, userColorKnown: true, source: .sparring, analysis: nil,
                          course: course?.id, courseLevel: courseLevel, fromPly: fromPly)

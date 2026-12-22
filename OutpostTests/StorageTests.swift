@@ -67,6 +67,37 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(GamesStore(directory: dir).games.map(\.id), ["g1"])
     }
 
+    func testAFinishedGameIsNoLongerOfferedAsUnfinished() throws {
+        let name = "sparring-tests-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let started = Date(timeIntervalSince1970: 1_800_000_000)
+        let save = SparringSave(defaults: defaults), dir = try Fixtures.temporaryFolder()
+        save.store(SavedSparringGame(startedAt: started, userColor: .white, band: 1200, userElo: 1200, moves: ["e2e4", "e7e5"]))
+        let games = GamesStore(directory: dir)
+        games.settleFinishedGame(save)
+        XCTAssertNotNil(save.current, "still being played")
+        games.addLocalGame(Fixtures.game(id: ChessGame.sparringId(startedAt: started)))
+        games.settleFinishedGame(save)
+        XCTAssertNil(save.current)
+        XCTAssertNil(SparringSave(defaults: defaults).current)
+        XCTAssertEqual(GamesStore(directory: dir).games.count, 1)
+        save.store(SavedSparringGame(startedAt: started + 60, userColor: .white, band: 1200, userElo: 1200, moves: ["e2e4"]))
+        save.clear(startedAt: started)
+        XCTAssertNotNil(save.current, "a newer game is left alone")
+    }
+
+    /// The batch was handed the game before its side was corrected.
+    func testSwitchingSidesDuringABatchAnalyzesTheRightSide() async throws {
+        let games = GamesStore(inMemory: true), stale = Fixtures.game(source: .pasted)
+        games.addLocalGame(stale)
+        games.setUserColor(.black, for: stale.id)
+        games.startBatchAnalysis(from: [stale], level: .quick, benchmarkMsPerMove: nil)
+        for _ in 0..<300 where games.game(stale.id)?.analysis == nil { try await Task.sleep(for: .milliseconds(100)) }
+        let moments = try XCTUnwrap(games.game(stale.id)?.analysis).keyMoments
+        XCTAssertFalse(moments.isEmpty)
+        XCTAssertTrue(moments.allSatisfy { $0.ply % 2 == 1 }, "3...Nf6 lost the game, and it was Black's move")
+    }
+
     func testCourseProgressReadsFilesWithMissingFields() throws {
         let p = try JSONDecoder().decode(CourseProgress.self, from: Data(#"{"band":1300,"level":3}"#.utf8))
         XCTAssertEqual([p.band, p.level, p.gamesPlayed], [1300, 3, 0])

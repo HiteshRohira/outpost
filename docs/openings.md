@@ -4326,34 +4326,54 @@ There are two separate sets of data.
 
 Lichess publishes this list free to use (CC0): <https://github.com/lichess-org/chess-openings>. It says what each opening is called and which moves make it. It doesn't say how good a move is or how often people play it. The codes, such as B12, are the standard ECO opening codes.
 
-### 2. What people play (not built yet)
+### 2. What people play
 
-Lichess also publishes every rated game, free to use (CC0): <https://database.lichess.org>. Outpost would not ship those games. A script on the Mac would read them once and keep only a summary: in this position, at this rating, how often is each move played? Stockfish would then mark each reply as strong, fine or a mistake.
+Lichess also publishes every rated game, free to use (CC0): <https://database.lichess.org>. Outpost doesn't ship those games. A script on the Mac reads them once and keeps only a summary: in this position, at this rating, how often is each move played, and how well does it do? Stockfish then marks each move by how much it gives up. The app ships the summary as `Outpost/Resources/openings.bin`.
 
-Example from a trial: Black's replies after 1. d4 d5 2. Bf4 (the London), by Lichess rating.
+The current summary comes from the first 1 GB of September, October and November 2026: 9.1 million games, of which 5.5 million were used. Bullet games, games with bots, and games with a rating gap over 200 are left out. Each game counts for its first 10 moves.
 
-| Reply | Under 1100 | 1500-1699 | 2000+ |
+Example: Black's replies after 1. d4 d5 2. Bf4 (the London), by Lichess rating.
+
+| Reply | Under 1100 | 1500-1699 | 2000+ | Gives up |
+|---|---|---|---|---|
+| Nc6 | 37% | 22% | 5% | 3 |
+| Nf6 | 19% | 26% | 38% | 0 |
+| e6 | 14% | 19% | 18% | 0.5 |
+| Bf5 | 13% | 17% | 9% | 1 |
+| c5 | 3% | 6% | 16% | 0.5 |
+| c6 | 3% | 4% | 11% | 3 |
+| f6 | 3% | 1% | 0.3% | 5 |
+
+These come from 18,674, 29,623 and 7,799 games. "Gives up" is in points of winning chances: up to 3 counts as strong, 8 or more as a mistake. The file has 25,479 positions and 135,407 moves in 1.9 MB.
+
+## How the partner uses it
+
+Maia, the sparring partner, never saw the first five moves of a game in training. On its own it opened strangely, for example with 1...Nh6 and then back again. Now:
+
+1. While the position is in the summary, the partner picks from what people at its rating really play. Moves played less than 1% of the time are left out.
+2. Past that, but still inside the first five moves, Maia's choices are weighed against Stockfish so it doesn't play nonsense.
+3. After that, Maia plays by itself.
+
+In an opening course each game has one of three styles:
+
+| Style | What the partner does | Level 1 | Level 4 and up |
 |---|---|---|---|
-| Nc6 | 36% | 22% | 4% |
-| Nf6 | 18% | 27% | 29% |
-| e6 | 15% | 21% | 19% |
-| Bf5 | 13% | 16% | 14% |
-| c5 | 2% | 6% | 18% |
-| c6 | 3% | 4% | 16% |
+| Mistake | Plays normally, then makes one real mistake once your opening is on the board | 45% | 15% |
+| Common | Whatever people at this rating usually play | 45% | 40% |
+| Strong | The best replies people really choose | 10% | 45% |
 
-These come from 253, 354 and 129 games, so they are rough.
+Afterwards Stockfish checks how you came out of the first 10 moves. Moves that gave up 10 or more points of winning chances, and partner mistakes you let go, become puzzles, and you can play on from there. You move up when you come out in good shape in 4 of your last 5 games and score at least half the points. The next partner is about 100 points stronger.
 
-### Size
+chess.com ratings are converted first, because Lichess ratings run higher: 1000 there is about 1430 here, and 1600 about 1865. One player can easily be 100 off either way.
 
-| Data | Size |
+## Rebuilding it
+
+The commands are in the [README](../README.md#opening-data). `build.py show` prints the table above for any line, which is a good way to check new data. Opening tests play 60 simulated games per course and style, following the app's own advice, and fail if you don't reach a good position.
+
+| Step | Time on an 8-core Mac |
 |---|---|
-| Outpost today (release build) | 130 MB |
-| One month of Lichess games, compressed (stays off the phone) | 30.9 GB |
-| This list of names | 0.4 MB |
-| Trial summary: 74,393 games, 5,984 positions, first 8 moves each | 0.14 MB |
-| London part of that trial: 278 positions | 0.006 MB |
-| Estimate: full summary, about 100,000 positions | 2 to 3 MB |
+| Download 1 GB of a month | about 10 minutes |
+| Count one month | about 1 minute |
+| Grade with Stockfish (cached, can stop and resume) | about 1 hour the first time |
 
-The trial sizes are for a compact format, calculated from the number of positions and moves. The last row scales that up.
-
-Trial source: the first 41 MB of November 2026's rated games. Bullet games and games with a rating gap over 200 were left out.
+A full month is about 31 GB, but more games mainly add rarer positions. Between September and November, 2% of the moves differed in positions seen over 9,000 times, 6% in those seen over 900 times, and 14% in those seen 150 to 900 times.

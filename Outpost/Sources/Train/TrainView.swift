@@ -25,7 +25,7 @@ struct TrainView: View {
 
     private var coachProfile: CoachProfile {
         let username = store.state.settings.username.trimmingCharacters(in: .whitespaces)
-        return CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating))
+        return CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
 
     var body: some View {

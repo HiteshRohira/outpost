@@ -10,7 +10,7 @@ struct GamesView: View {
     private var username: String { store.state.settings.username.trimmingCharacters(in: .whitespaces) }
     private var list: [ChessGame] { games.visibleGames(username: username) }
     private var profile: CoachProfile {
-        CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating))
+        CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
 
     var body: some View {

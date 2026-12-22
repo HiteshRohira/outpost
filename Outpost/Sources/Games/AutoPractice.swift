@@ -95,10 +95,11 @@ extension Store {
         let rating = Int((state.rating / 50).rounded() * 50)
         for game in games where game.analysis != nil && game.userColorKnown {
             guard added < AutoPractice.perDay, waiting < AutoPractice.maxWaiting else { return }
-            for p in AutoPractice.puzzles(from: game, rating: rating) {
+            for (rank, p) in AutoPractice.puzzles(from: game, rating: rating).enumerated() {
                 guard added < AutoPractice.perDay, waiting < AutoPractice.maxWaiting else { return }
                 guard !hasPersonal(p.id), !state.removedPersonal.contains(p.id) else { continue }
-                addPersonal(p, gameId: game.id)
+                // The mix takes the latest due first: the newest game, and its worst mistake.
+                addPersonal(p, gameId: game.id, due: game.endTime.addingTimeInterval(-Double(rank)))
                 added += 1
                 waiting += 1
                 state.autoAddedDay = key

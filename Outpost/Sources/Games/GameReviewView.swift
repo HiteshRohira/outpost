@@ -295,9 +295,16 @@ struct GameReviewView: View {
     }
 
     private func accuracyRow(game: ChessGame, analysis a: GameAnalysis) -> some View {
-        let mine = game.userColor == .white ? a.whiteAccuracy : a.blackAccuracy
-        let theirs = game.userColor == .white ? a.blackAccuracy : a.whiteAccuracy
-        let userMoves = a.classes.enumerated().filter { ($0.offset % 2 == 0) == (startTurn == game.userColor) }.map(\.element)
+        // In a game played on from an earlier position, only the moves made this time count.
+        let from = game.fromPly ?? 0
+        let isMine = { (ply: Int) in (ply % 2 == 0) == (startTurn == game.userColor) }
+        let average = { (own: Bool) -> Double in
+            let list = a.accuracies.enumerated().filter { $0.offset >= from && isMine($0.offset) == own }.map(\.element)
+            return list.isEmpty ? 100 : list.reduce(0, +) / Double(list.count)
+        }
+        let mine = from > 0 ? average(true) : game.userColor == .white ? a.whiteAccuracy : a.blackAccuracy
+        let theirs = from > 0 ? average(false) : game.userColor == .white ? a.blackAccuracy : a.whiteAccuracy
+        let userMoves = a.classes.enumerated().filter { $0.offset >= from && isMine($0.offset) }.map(\.element)
         return TileRow {
             StatTile(value: "\(Int(mine.rounded()))", label: "Your accuracy", symbol: "scope")
             StatTile(value: "\(Int(theirs.rounded()))", label: "Opponent", symbol: "person", tint: .secondary)
@@ -466,7 +473,9 @@ struct GameReviewView: View {
 
     private func noteReviewed(_ g: ChessGame) {
         store.markPlan(.play)
-        if store.state.lastReviewed != g.id { store.state.lastReviewed = g.id }
+        // Only the one Today would suggest, or reviewing an older game would bring that one back.
+        let newest = games.visibleGames(username: store.state.settings.username).first { $0.source == .chesscom && $0.userColorKnown }
+        if g.id == newest?.id, store.state.lastReviewed != g.id { store.state.lastReviewed = g.id }
     }
 
     /// A sparring game that starts right where you went wrong.

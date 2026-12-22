@@ -319,10 +319,10 @@ struct OpeningDebriefCard: View {
             Label(title, systemImage: debrief.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.headline)
                 .foregroundStyle(debrief.isGood ? Theme.success : Theme.warning)
-            if debrief.ruledOut {
+            if debrief.ruledOut, !debrief.endedEarly {
                 Text("Your partner's first moves called for something other than a \(course.name), so this game still counts.")
                     .font(.subheadline).foregroundStyle(.secondary)
-            } else if !debrief.playedOpening {
+            } else if !debrief.playedOpening, !debrief.ruledOut {
                 Text("This one never became a \(course.name). Look at the plan before the next game.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }

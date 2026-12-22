@@ -113,6 +113,8 @@ enum CoachInsightsEngine {
         let userColor: PieceColor
         let result: GameResult
         let opening: OpeningMatch?
+        /// Played on from another game, so it says nothing new about how you open.
+        let isReplay: Bool
         let phaseStats: [GamePhase: PhaseStats]
         let motifs: [Motif]
         let endgameHadRooks: Bool
@@ -124,7 +126,7 @@ enum CoachInsightsEngine {
     private static var cache: [DigestKey: GameDigest] = [:]
     private static var memo: (key: Int, profile: CoachProfile)?
 
-    static func build(from games: [ChessGame], userRating: Int) -> CoachProfile {
+    static func build(from games: [ChessGame], userRating: Int, removed: Set<String> = []) -> CoachProfile {
         let analyzed = games.filter { $0.analysis != nil }
         guard !analyzed.isEmpty else { return .empty }
 
@@ -133,6 +135,7 @@ enum CoachInsightsEngine {
         // Views rebuild often (e.g. on every batch-progress tick); skip work when inputs are unchanged.
         var hasher = Hasher()
         hasher.combine(roundedRating)
+        hasher.combine(removed)
         for g in analyzed {
             hasher.combine(g.id)
             hasher.combine(g.userColor)
@@ -141,12 +144,12 @@ enum CoachInsightsEngine {
         }
         let memoKey = hasher.finalize()
         if let memo, memo.key == memoKey { return memo.profile }
-        let profile = assemble(analyzed: analyzed, roundedRating: roundedRating)
+        let profile = assemble(analyzed: analyzed, roundedRating: roundedRating, removed: removed)
         memo = (memoKey, profile)
         return profile
     }
 
-    private static func assemble(analyzed: [ChessGame], roundedRating: Int) -> CoachProfile {
+    private static func assemble(analyzed: [ChessGame], roundedRating: Int, removed: Set<String>) -> CoachProfile {
         var digests: [GameDigest] = []
         digests.reserveCapacity(analyzed.count)
 
@@ -219,7 +222,7 @@ enum CoachInsightsEngine {
         var seenMistakeIds = Set<String>()
         var mistakePuzzles: [Puzzle] = []
         for d in digests.sorted(by: { $0.endTime > $1.endTime }) {
-            for p in d.keyMomentPuzzles where seenMistakeIds.insert(p.id).inserted {
+            for p in d.keyMomentPuzzles where !removed.contains(p.id) && seenMistakeIds.insert(p.id).inserted {
                 mistakePuzzles.append(p)
             }
         }
@@ -347,6 +350,7 @@ enum CoachInsightsEngine {
             userColor: game.userColor,
             result: game.result,
             opening: opening,
+            isReplay: game.fromPly != nil,
             phaseStats: stats,
             motifs: motifs,
             endgameHadRooks: endgameHadRooks,
@@ -372,7 +376,7 @@ enum CoachInsightsEngine {
         }
 
         var buckets: [String: Bucket] = [:]
-        for d in digests where d.userColor == color {
+        for d in digests where d.userColor == color && !d.isReplay {
             guard let opening = d.opening else { continue }
             var b = buckets[opening.name] ?? Bucket(eco: opening.eco)
             if b.eco == nil { b.eco = opening.eco }

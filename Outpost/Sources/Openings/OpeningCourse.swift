@@ -81,7 +81,7 @@ struct OpeningCourse: Identifiable, Hashable {
     /// The move that makes the opening is fine even when something else is a little better, as long as you
     /// don't end up worse. After 1. d4 g6, Bf4 isn't the best move, but it is still a good London.
     private func isPlayable(_ uci: String, in entry: OpeningData.Entry) -> Bool {
-        entry.replies.contains { $0.move.uci == uci && ($0.drop <= Self.soundDrop || entry.win - $0.drop >= OpeningDebrief.goodWin) }
+        entry.replies.contains { $0.move.uci == uci && ($0.drop <= Self.soundDrop || $0.drop < OpeningPartner.mistakeDrop && entry.win - $0.drop >= OpeningDebrief.goodWin) }
     }
 
     /// Whether the partner should hold back a planned mistake, so that it happens in this opening and not before it.
@@ -254,7 +254,8 @@ struct OpeningDebrief: Equatable {
             let gift = ply > 0 ? a.evals[ply].win(for: userColor) - a.evals[ply - 1].win(for: userColor) : 0
             let chance = gift >= OpeningPartner.mistakeDrop
             // Handing back half of a gift is a miss, even if you're still fine.
-            let missed = chance && gave >= gift / 2
+            // It has to be more than the puzzle forgives, or your own move would solve it.
+            let missed = chance && gave >= gift / 2 && gave > PuzzleController.equivalentWinDrop
             if gave >= Self.slipDrop || missed, let uci = a.best[ply], let best = Move(uci: uci), best != moves[ply] {
                 found.append(Moment(ply: ply, played: moves[ply], best: best, missedChance: chance))
             } else if chance, gave <= OpeningCourse.soundDrop { punished += 1 }

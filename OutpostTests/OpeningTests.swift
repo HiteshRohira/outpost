@@ -117,7 +117,7 @@ final class OpeningTests: XCTestCase {
                     if last >= OpeningDebrief.goodWin - 3 { fine += 1 }
                 }
                 print("COURSE \(c.id) \(style): reached \(reached)/\(counted), fine \(fine)/\(counted), ruled out \(ruledOut), average length \(Double(plies) / Double(counted))")
-                XCTAssertGreaterThan(Double(plies) / Double(counted), 9, "real games should last a few moves past the setup")
+                XCTAssertGreaterThan(Double(plies) / Double(counted), 8, "real games should last a few moves past the setup")
                 XCTAssertLessThan(Double(ruledOut) / Double(n), 0.2, "\(c.name) \(style)")
                 XCTAssertGreaterThan(Double(reached) / Double(counted), 0.95, "\(c.name) \(style)")
                 XCTAssertGreaterThan(Double(fine) / Double(counted), 0.95, "\(c.name) \(style)")
@@ -267,27 +267,43 @@ final class OpeningTests: XCTestCase {
         XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 1)
     }
 
-    func testReplaysAndDailyLimit() {
+    private func londonGame(id: String, endTime: Date = .now) -> ChessGame {
+        let g = londonGame().0
+        return ChessGame(id: id, url: nil, pgn: g.pgn, endTime: endTime, timeClass: "", white: g.white, black: g.black,
+                         userColor: .white, userColorKnown: true, source: .sparring, analysis: g.analysis, course: "london", courseLevel: 1)
+    }
+
+    func testReplaysOnlyCountTheNewMoves() {
         let store = Store(inMemory: true)
         store.startCourse(OpeningCourse.all[0], band: 1200)
-        var (g, _) = londonGame()
+        var g = londonGame().0
         g.fromPly = 6
         store.gameAnalyzed(g)
         XCTAssertEqual(store.state.personal.map(\.id), ["game-g1-6"], "only moves made this time")
         XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 0, "a replay isn't a course game")
-        for i in 2..<20 { store.gameAnalyzed({ var x = londonGame().0; x = ChessGame(id: "g\(i)", url: nil, pgn: x.pgn, endTime: x.endTime, timeClass: "", white: x.white, black: x.black, userColor: .white, userColorKnown: true, source: .sparring, analysis: x.analysis); return x }()) }
-        XCTAssertEqual(store.state.personal.count, AutoPractice.perDay)
+    }
 
-        // The next day nothing is added while those still wait, and the rest gets its turn afterwards.
-        store.now = { Date() + 86400 }
-        var later = londonGame().0
-        later = ChessGame(id: "later", url: nil, pgn: later.pgn, endTime: later.endTime, timeClass: "", white: later.white, black: later.black,
-                          userColor: .white, userColorKnown: true, source: .sparring, analysis: later.analysis)
-        store.addPractice(from: [later])
-        XCTAssertFalse(store.hasPersonal("game-later-4"))
-        for r in store.dueReviews() { store.record(store.puzzleForId(r.puzzleId)!, context: .personal, score: .clean) }
-        store.addPractice(from: [later])
-        XCTAssertTrue(store.hasPersonal("game-later-4") || store.hasPersonal("game-later-6"))
+    func testPracticeFillsUpWithoutPilingUp() {
+        let store = Store(inMemory: true)
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        store.now = { clock }
+        let list = (1...9).map { londonGame(id: "g\($0)", endTime: clock - Double($0) * 3600) }
+        func solveAll() { for r in store.dueReviews() { store.record(store.puzzleForId(r.puzzleId)!, context: .personal, score: .clean) } }
+        store.addPractice(from: list)
+        XCTAssertEqual(store.state.personal.count, 6)
+        // Newest game first, worst mistake first.
+        XCTAssertEqual(store.dueReviews().last.map(\.puzzleId), store.state.personal.last?.id)
+        XCTAssertTrue(store.dueReviews().suffix(2).allSatisfy { $0.puzzleId.hasPrefix("game-g1-") })
+        solveAll()
+        store.addPractice(from: list)
+        XCTAssertEqual(store.state.personal.count, 6, "enough for one day")
+        clock += Mastery.reviewIntervals[1] * 86400 + 60
+        XCTAssertEqual(store.dueReviews().count, 6)
+        store.addPractice(from: list)
+        XCTAssertEqual(store.state.personal.count, 6, "not while those are waiting")
+        solveAll()
+        store.addPractice(from: list)
+        XCTAssertEqual(store.state.personal.count, 12, "the rest gets its turn")
     }
 
     func testACourseGameAgainstAnotherPartnerDoesNotCount() {

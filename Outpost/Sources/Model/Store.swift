@@ -492,12 +492,13 @@ final class Store: ObservableObject {
 
     // MARK: Personal puzzles
 
-    func addPersonal(_ p: Puzzle, gameId: String) {
+    func addPersonal(_ p: Puzzle, gameId: String, due: Date? = nil) {
         guard !state.personal.contains(where: { $0.id == p.id }) else { return }
         state.personal.insert(p, at: 0)
         state.personalSource[p.id] = gameId
         // Due right away so it appears in the next mix.
-        state.reviews[p.id] = ReviewItem(puzzleId: p.id, stage: 0, due: now())
+        state.reviews[p.id] = ReviewItem(puzzleId: p.id, stage: 0, due: min(due ?? now(), now()))
+        state.removedPersonal.remove(p.id)
     }
 
     func hasPersonal(_ id: String) -> Bool { state.personal.contains { $0.id == id } }

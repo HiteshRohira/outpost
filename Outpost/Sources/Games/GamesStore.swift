@@ -191,14 +191,21 @@ final class GamesStore: ObservableObject {
         await refresh(username: user, announce: announce)
     }
 
-    /// Writes synchronously (called when the app goes to the background).
-    func flush() {
+    /// Writes synchronously (called when the app goes to the background). True once everything is on disk.
+    @discardableResult
+    func flush() -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        guard canSave else { return }
+        guard canSave else { return false }
         let snapshot = currentFile()
         let url = url
-        Self.saveQueue.sync { Self.write(snapshot, to: url) }
+        return Self.saveQueue.sync { Self.write(snapshot, to: url) }
+    }
+
+    /// A finished game whose write failed at the time stays listed as unfinished. Save it now, then let go of that copy.
+    func settleFinishedGame(_ save: SparringSave = .shared) {
+        guard let open = save.current, game(ChessGame.sparringId(startedAt: open.startedAt)) != nil, flush() else { return }
+        save.clear(startedAt: open.startedAt)
     }
 
     func game(_ id: String) -> ChessGame? { games.first { $0.id == id } }
@@ -412,6 +419,7 @@ final class GamesStore: ObservableObject {
                     level: level
                 ) { [weak self] p in
                     guard let self, self.batchRunId == myRun else { return }
+                    if quiet, !AutoPractice.phoneIsReady { self.batchTask?.cancel() }
                     let donePlies = Double(completedPlies) + p * Double(gamePlies)
                     let rem = Self.estimateBatchRemaining(
                         startedAt: startedAt,

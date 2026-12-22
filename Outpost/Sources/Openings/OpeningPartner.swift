@@ -17,9 +17,10 @@ enum OpeningPartner {
 
     /// A move giving up this much (in winning chances) is a mistake worth punishing.
     static let mistakeDrop = 8.0
-    /// How often a mistake game takes each chance to go wrong. Chances are rare enough (mistakes people make
-    /// here at least 1% of the time) that at 0.5 most of these games never had one.
-    static let mistakeChance = 0.85
+    /// How often a mistake game takes a chance to go wrong. Always taking the first one would repeat the same
+    /// early mistake (3. d4 in half of all Caro-Kann games), so the first moves often pass. After that chances
+    /// are rare enough to take every one.
+    static func mistakeChance(move: Int) -> Double { move <= 3 ? 0.4 : 1 }
     /// Moves within this much of the best count as strong.
     static let strongDrop = 3.0
     /// Rarer than this and it's a slip of the mouse, not something to prepare for.
@@ -47,7 +48,7 @@ enum OpeningPartner {
         case .mistake:
             let mistakes = real.filter { $0.reply.drop >= mistakeDrop }
             // Not at the first chance every time, or every game would go wrong on the same move.
-            if !mistakeMade, !mistakes.isEmpty, roll() < mistakeChance {
+            if !mistakeMade, !mistakes.isEmpty, roll() < mistakeChance(move: position.fullmoveNumber) {
                 // Mistakes that often work in practice are the ones most worth learning to punish.
                 return pick(mistakes.map { ($0.reply, $0.share * ($0.reply.score >= 50 ? 2 : 1)) }, roll())
             }
