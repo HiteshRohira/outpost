@@ -91,7 +91,8 @@ final class SparringController: ObservableObject {
     /// Set when playing on from an earlier position; those games aren't kept if you leave.
     let fromPly: Int?
     private let style: OpeningPartner.Style
-    private var mistakeMade: Bool
+    /// The half-move where the partner made its planned mistake; one per game.
+    private(set) var mistakePly: Int?
 
     @Published private(set) var thinking = false
     @Published private(set) var result: SparringResult?
@@ -103,7 +104,7 @@ final class SparringController: ObservableObject {
     private var positions: [Position] = [.start]
     private var replyTask: Task<Void, Never>?
     private var username = ""
-    private var onFinish: ((ChessGame) -> Void)?
+    private var onFinish: ((ChessGame, _ saved: @escaping @MainActor () -> Void) -> Void)?
 
     init(config: SparringGameConfig) {
         userColor = config.userColor
@@ -114,7 +115,7 @@ final class SparringController: ObservableObject {
         courseLevel = config.courseLevel
         fromPly = config.fromPly
         style = config.style
-        mistakeMade = config.mistakeMade
+        mistakePly = config.mistakePly
         board = BoardModel(position: .start, orientation: config.userColor)
         board.userColor = config.userColor
         for m in config.playedMoves { record(m) }
@@ -144,8 +145,8 @@ final class SparringController: ObservableObject {
         return moves.count > first ? (moves.count - first + 1) / 2 : 0
     }
 
-    /// Begins or resumes the game. `onFinish` gets the finished game as soon as it ends.
-    func start(username: String, onFinish: @escaping (ChessGame) -> Void) {
+    /// Begins or resumes the game. `onFinish` gets the finished game as soon as it ends, and calls `saved` once it is stored.
+    func start(username: String, onFinish: @escaping (ChessGame, _ saved: @escaping @MainActor () -> Void) -> Void) {
         self.username = username
         self.onFinish = onFinish
         guard result == nil, !thinking else { return }
@@ -178,7 +179,7 @@ final class SparringController: ObservableObject {
         guard userMoveCount > 0 else { SparringSave.shared.clear(); return }
         SparringSave.shared.store(SavedSparringGame(startedAt: startedAt, userColor: userColor, band: opponentBand,
                                                     userElo: userElo, moves: moves.map(\.uci),
-                                                    course: course?.id, courseLevel: courseLevel, style: style, mistakeMade: mistakeMade))
+                                                    course: course?.id, courseLevel: courseLevel, style: style, mistakePly: mistakePly))
     }
 
     private func scheduleReply() {
@@ -188,7 +189,7 @@ final class SparringController: ObservableObject {
         let elo = SparringLevel.elo(opponentBand)
         let oppo = userElo
         let ply = moves.count
-        let style = style, slipped = mistakeMade || (course?.isStillComing(after: moves) ?? false)
+        let style = style, slipped = mistakePly != nil || (course?.isStillComing(after: moves) ?? false)
         // A course can need the partner's first move to happen at all (1. e4 for the Caro-Kann).
         let forced = course?.partnerStart[safe: ply / 2].flatMap { Move(uci: $0) }.flatMap { pos.isLegal($0) ? $0 : nil }
         replyTask = Task { [weak self] in
@@ -214,7 +215,7 @@ final class SparringController: ObservableObject {
                 self.engineMissing = true
                 return
             }
-            if choice.isMistake { self.mistakeMade = true }
+            if choice.isMistake, self.mistakePly == nil { self.mistakePly = self.moves.count }
             self.board.play(choice.move)
             self.record(choice.move)
             self.save()
@@ -234,6 +235,8 @@ final class SparringController: ObservableObject {
             moves.removeLast()
             positions.removeLast()
         }
+        // Taking the mistake back gives the partner another go at one.
+        if let ply = mistakePly, ply >= moves.count { mistakePly = nil }
         save()
         board.arrows = []
         board.interactive = true
@@ -271,10 +274,11 @@ final class SparringController: ObservableObject {
     private func finish(_ r: SparringResult) {
         Log.sparring.info("Game over: \(r.title, privacy: .public) by \(r.reason, privacy: .public) after \(self.moves.count) plies, partner \(self.opponentBand)")
         board.interactive = false
-        // Save the finished game before dropping the unfinished copy.
+        // The unfinished copy goes only once the finished game is safely on disk.
         let game = moves.count >= 2 && newMoveCount > 0 ? makeGame(r) : nil
-        if let game { onFinish?(game) }
-        if fromPly == nil { SparringSave.shared.clear() }
+        let started = fromPly == nil ? startedAt : nil
+        if let game { onFinish?(game) { SparringSave.shared.clear(startedAt: started) } }
+        else { SparringSave.shared.clear(startedAt: started) }
         withAnimation(.smooth) {
             finishedGame = game
             result = r
@@ -486,7 +490,7 @@ struct SparringGameConfig: Identifiable {
     var course: String? = nil
     var courseLevel: Int? = nil
     var style: OpeningPartner.Style = .common
-    var mistakeMade = false
+    var mistakePly: Int? = nil
     var fromPly: Int? = nil
 }
 
@@ -503,7 +507,7 @@ extension SparringGameConfig {
         Log.sparring.info("Resuming after \(moves.count) plies")
         self.init(userColor: saved.userColor, band: saved.band, userElo: saved.userElo, startedAt: saved.startedAt,
                   playedMoves: moves, course: saved.course, courseLevel: saved.courseLevel,
-                  style: saved.style ?? .common, mistakeMade: saved.mistakeMade ?? false)
+                  style: saved.style ?? .common, mistakePly: saved.mistakePly)
     }
 
     /// The next game of an opening course.
@@ -561,8 +565,8 @@ struct SparringGameView: View {
         .background(Color(.systemGroupedBackground))
         .onAppear {
             levelBefore = config.course.flatMap { store.state.courses[$0]?.level } ?? 0
-            controller.start(username: store.state.settings.username) { g in
-                games.addLocalGame(g)
+            controller.start(username: store.state.settings.username) { g, saved in
+                games.addLocalGame(g, then: saved)
                 // Very short games say nothing about the day.
                 if controller.newMoveCount >= 10 {
                     store.markPlan(.play)
@@ -720,7 +724,7 @@ extension SparringGameView {
     @ViewBuilder fileprivate func courseResult(_ g: ChessGame, _ course: OpeningCourse) -> some View {
         if let game = games.game(g.id), let a = game.analysis, let pgn = game.parsed,
            let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a,
-                                        userColor: game.userColor, fromPly: game.fromPly ?? 0) {
+                                        userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
             let level = store.state.courses[course.id]?.level ?? 0
             OpeningDebriefCard(course: course, debrief: debrief, positions: pgn.positions,
                                leveledUpTo: game.fromPly == nil && level > levelBefore ? level : nil)

@@ -28,7 +28,8 @@ final class GameAnalyzer: ObservableObject {
         estimatedRemainingSeconds = initialEstimate
         let startedAt = ContinuousClock.now
 
-        let result = await Self.analyze(moves: pgn.moves, positions: pgn.positions, userColor: game.userColor, level: level) { [weak self] p in
+        let result = await Self.analyze(moves: pgn.moves, positions: pgn.positions, userColor: game.userColor,
+                                        fromPly: game.fromPly ?? 0, level: level) { [weak self] p in
             guard let self, self.runId == myRun else { return }
             self.progress = p
             let elapsed = startedAt.duration(to: .now)
@@ -68,14 +69,15 @@ final class GameAnalyzer: ObservableObject {
         }
     }
 
-    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor,
+    /// `fromPly`: where the user took over; earlier moves are graded but never become key moments.
+    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
                         level: AnalysisLevel = .balanced,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
-        await analyze(moves: moves, positions: positions, userColor: userColor,
+        await analyze(moves: moves, positions: positions, userColor: userColor, fromPly: fromPly,
                       depth: level.depth, maxMillis: level.maxMillisPerMove, progress: progress)
     }
 
-    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor,
+    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
                         depth: Int = GameAnalyzer.depth,
                         maxMillis: Int = AnalysisLevel.balanced.maxMillisPerMove,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
@@ -119,7 +121,7 @@ final class GameAnalyzer: ObservableObject {
 
         // Key moments: the user's worst mistakes and blunders.
         var candidates: [(ply: Int, drop: Double)] = []
-        for (i, cls) in graded.classes.enumerated() where cls.isError && positions[i].turn == userColor && best[i] != nil {
+        for (i, cls) in graded.classes.enumerated() where i >= fromPly && cls.isError && positions[i].turn == userColor && best[i] != nil {
             let drop = evals[i].win(for: userColor) - evals[i + 1].win(for: userColor)
             candidates.append((i, drop))
         }

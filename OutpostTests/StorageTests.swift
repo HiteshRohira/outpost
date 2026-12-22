@@ -60,6 +60,18 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(GamesStore(directory: dir).games.map(\.id), ["g1"])
     }
 
+    func testAGameIsOnDiskBeforeItsUnfinishedCopyGoes() async throws {
+        let dir = try Fixtures.temporaryFolder()
+        let games = GamesStore(directory: dir)
+        await withCheckedContinuation { done in games.addLocalGame(Fixtures.game()) { done.resume() } }
+        XCTAssertEqual(GamesStore(directory: dir).games.map(\.id), ["g1"])
+    }
+
+    func testCourseProgressReadsFilesWithMissingFields() throws {
+        let p = try JSONDecoder().decode(CourseProgress.self, from: Data(#"{"band":1300,"level":3}"#.utf8))
+        XCTAssertEqual([p.band, p.level, p.gamesPlayed], [1300, 3, 0])
+    }
+
     /// Settings saved before the toggle existed must turn it on.
     func testAutoPracticeIsOnByDefault() throws {
         let old = try JSONDecoder().decode(AppState.self, from: Data(#"{"onboarded":true,"settings":{"username":"x"}}"#.utf8))

@@ -130,11 +130,11 @@ struct RulesLessonView: View {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 76)).foregroundStyle(Theme.accent)
                 .symbolEffect(.bounce, value: step)
             Text("You know the rules").font(.system(.title, design: .rounded).bold())
-            Text("Next: your first checkmates.").foregroundStyle(.secondary)
+            if store.nextUnit?.id == "mateIn1" { Text("Next: your first checkmates.").foregroundStyle(.secondary) }
             Spacer()
             VStack(spacing: 10) {
-                if let next = Curriculum.unit("mateIn1") {
-                    Button("Learn: \(next.title)") { onNext(store.flow(for: next)) }.buttonStyle(PrimaryButtonStyle())
+                if let next = store.nextStep(after: .testOut(unit)) {
+                    Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
                 }
                 Button("Done", action: onClose).buttonStyle(SecondaryButtonStyle())
             }

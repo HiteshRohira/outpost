@@ -40,7 +40,7 @@ enum CoachLauncher {
 
     /// Personal key moments are saved to Train so they also come back in spaced review.
     static func mistakesSession(profile: CoachProfile, store: Store) -> CoachSession? {
-        let picked = Array(profile.mistakePuzzles.prefix(10))
+        let picked = Array(profile.mistakePuzzles.filter { !store.state.removedPersonal.contains($0.id) }.prefix(10))
         guard !picked.isEmpty else { return nil }
         for p in picked.reversed() where !store.hasPersonal(p.id) {
             if let gameId = gameId(fromPersonalId: p.id) { store.addPersonal(p, gameId: gameId) }

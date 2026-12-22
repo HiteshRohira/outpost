@@ -75,6 +75,22 @@ final class ProgressTests: XCTestCase {
         let u = Curriculum.units.first { !store.isUnlocked($0) }!
         store.applyTestOut(u, allClean: false)
         XCTAssertEqual(store.nextStep(after: .testOut(u))?.flow, .lesson(u))
+        store.completeLesson(u)
+        XCTAssertTrue(store.isUnlocked(u), "a lesson you finished stays open")
+        XCTAssertTrue(store.practicedUnits.contains { $0.id == u.id })
+    }
+
+    func testTheMixStartsWithYourNewestGameButKeepsRoomForReviews() {
+        store.completeLesson(unit)
+        for _ in 0..<8 { _ = solve(.failed) }
+        clock += 3 * 86400
+        for i in 0..<5 {
+            clock += 60
+            store.addPersonal(Puzzle(id: "game-x-\(i)", fen: Position.start.fen, moves: ["e2e4"], rating: 800, themes: [], hasSetupMove: false), gameId: "x")
+        }
+        let reviews = store.buildMix().filter { $0.context == .personal || $0.context == .review }
+        XCTAssertEqual(reviews.count, 6)
+        XCTAssertEqual(Set(reviews.filter { $0.context == .personal }.map(\.puzzle.id)), ["game-x-4", "game-x-3", "game-x-2"])
     }
 
     // MARK: Today
@@ -106,6 +122,8 @@ final class ProgressTests: XCTestCase {
     func testPlayStepPrefersWhatIsAlreadyGoing() {
         let recent = Fixtures.game(source: .chesscom, endTime: clock - 3600)
         XCTAssertEqual(plan([recent]).steps.last?.action, .review(recent.id))
+        store.state.lastReviewed = recent.id
+        XCTAssertEqual(plan([recent]).steps.last?.action, .spar, "already looked at")
         XCTAssertEqual(plan([Fixtures.game(source: .chesscom, endTime: clock - 9 * 86400)]).steps.last?.action, .spar)
         store.startCourse(OpeningCourse.all[0], band: 1200)
         XCTAssertEqual(plan([recent]).steps.last?.action, .course("london"))

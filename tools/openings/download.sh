@@ -9,7 +9,9 @@ dir="${3:-$HOME/projects/chess-app-data/lichess/games}"
 url="https://database.lichess.org/standard/lichess_db_standard_rated_${month}.pgn.zst"
 out="$dir/$month.pgn.zst"; piece="$out.piece"
 mkdir -p "$dir"; touch "$out"
+size=$(curl -sSfI "$url" | awk 'tolower($1) == "content-length:" { print $2 + 0 }')
 target=$((mb * 1000000)); step=50000000; failed=0
+[ -n "$size" ] && [ "$target" -gt "$size" ] && target="$size"  # early months are smaller than that
 while :; do
   have=$(/usr/bin/stat -f %z "$out"); [ "$have" -ge "$target" ] && break
   end=$((have + step - 1)); [ "$end" -ge "$target" ] && end=$((target - 1))

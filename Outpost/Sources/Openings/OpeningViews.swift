@@ -307,6 +307,8 @@ struct OpeningDebriefCard: View {
     var leveledUpTo: Int?
     /// Jumps to a half-move, where there is a board to jump on.
     var onJump: ((Int) -> Void)?
+    /// Plays on from a half-move against the partner.
+    var onPlay: ((Int) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -324,13 +326,24 @@ struct OpeningDebriefCard: View {
                 Text("This one never became a \(course.name). Look at the plan before the next game.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
+            if debrief.endedEarly, debrief.win >= OpeningDebrief.goodWin {
+                Text("The game ended before move 10, so it doesn't count as a good opening yet.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
             ForEach(debrief.moments.prefix(3), id: \.self) { m in
                 let row = Text(sentence(m)).font(.subheadline).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if let onJump {
-                    Button { onJump(m.ply) } label: {
-                        HStack { row; Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary) }
+                    HStack(spacing: 12) {
+                        Button { onJump(m.ply) } label: { HStack { row; Spacer(minLength: 0) }.contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Shows the position")
+                        if let onPlay {
+                            Button { onPlay(m.ply) } label: { Image(systemName: "play.fill").font(.footnote) }
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.circle)
+                                .accessibilityLabel("Play from move \(positions[m.ply].fullmoveNumber)")
+                        }
                     }
-                    .buttonStyle(.plain)
                 } else { row }
             }
             if debrief.moments.isEmpty, debrief.punished > 0 {

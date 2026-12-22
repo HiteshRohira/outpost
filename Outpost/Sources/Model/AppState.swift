@@ -231,6 +231,8 @@ struct AppState: Codable {
     var autoAdded = 0
     /// Game positions the user took out of practice, so analyzing again doesn't bring them back.
     var removedPersonal: Set<String> = []
+    /// The game whose review was opened last, so Today doesn't suggest it again.
+    var lastReviewed: String?
     /// Opening course id → progress.
     var courses: [String: CourseProgress] = [:]
     var activeCourse: String?
@@ -264,6 +266,7 @@ struct AppState: Codable {
         autoAddedDay = v(.autoAddedDay, base.autoAddedDay)
         autoAdded = v(.autoAdded, base.autoAdded)
         removedPersonal = v(.removedPersonal, base.removedPersonal)
+        lastReviewed = v(.lastReviewed, base.lastReviewed)
         courses = v(.courses, base.courses)
         activeCourse = v(.activeCourse, base.activeCourse)
     }

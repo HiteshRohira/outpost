@@ -114,7 +114,7 @@ struct TrainView: View {
             case .weak(let u):
                 PuzzleSessionView(source: .practice(u, count: 10), onClose: { session = nil }, onNext: go)
             case .personal(let items):
-                PuzzleSessionView(source: .list(items, title: "From your games")) { session = nil }
+                PuzzleSessionView(source: .list(items, title: "From your games"), onClose: { session = nil }, onNext: go)
             case .coach(let c):
                 CoachSessionView(session: c) { next in
                     session = nil

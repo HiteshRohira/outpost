@@ -29,7 +29,7 @@ final class HangWatch: @unchecked Sendable {
         queue.async { [self] in
             guard timer == nil else { return }
             let t = DispatchSource.makeTimerSource(queue: queue)
-            t.schedule(deadline: .now() + 2, repeating: 0.25)
+            t.schedule(deadline: .now() + 2, repeating: 1, leeway: .milliseconds(200))
             t.setEventHandler { [weak self] in self?.tick() }
             t.resume()
             timer = t

@@ -82,7 +82,7 @@ struct DailyPlan: Equatable {
                         subtitle: "Level \(p.level) · Partner \(SparringLevel.label(p.band))", symbol: course.symbol,
                         cta: "Play", action: .course(course.id), isDone: isDone)
         }
-        if let g = games.first(where: { $0.source == .chesscom && $0.userColorKnown }),
+        if let g = games.first(where: { $0.source == .chesscom && $0.userColorKnown }), g.id != store.state.lastReviewed,
            store.now().timeIntervalSince(g.endTime) < freshGameAge {
             return Step(kind: .play, title: "Review your last game", subtitle: "vs \(g.opponent.username) · \(g.result.word)",
                         symbol: "magnifyingglass", cta: "Review", action: .review(g.id), isDone: isDone)
@@ -120,9 +120,8 @@ extension Store {
         case .testOut(let unit):
             if progress(unit).level >= 3 { return nextUnit.map(step) }
             return step(to: unit)
-        case .list(_, let title):
-            guard title == SessionSource.mixTitle, !planDoneToday.contains(.learn), let next = nextUnit else { return nil }
-            return step(to: next)
+        case .list:
+            return nextUnit.map(step)
         }
     }
 }

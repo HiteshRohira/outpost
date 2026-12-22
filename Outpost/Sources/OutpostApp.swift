@@ -24,6 +24,7 @@ struct OutpostApp: App {
                         store.reloadIfNeeded()
                         games.reloadIfNeeded()
                         games.onAnalyzed = { store.gameAnalyzed($0) }
+                        games.onRefreshed = { AutoPractice.run(store: store, games: games) }
                         Task {
                             // A chess.com profile shared into the app sets the username.
                             if let u = await ShareInbox.takeProfile(), u.lowercased() != store.state.settings.username.lowercased() {

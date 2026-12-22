@@ -5,28 +5,42 @@ import Foundation
 @MainActor
 enum AutoPractice {
     static let perGame = 3
-    /// The mix takes about six reviews a day, so much more than this would only pile up.
-    static let perDay = 9
+    static let perDay = 6
+    /// Nothing new is added while this many positions from games are still waiting to be practiced: a mix
+    /// holds about six reviews, and each position comes back five times, so a backlog would never clear.
+    static let maxWaiting = 6
     static let gamesPerRun = 5
     static let maxAge: TimeInterval = 7 * 86400
 
+    static var phoneIsReady: Bool {
+        let info = ProcessInfo.processInfo
+        return !info.isLowPowerModeEnabled && (info.thermalState == .nominal || info.thermalState == .fair)
+    }
+
     /// Recent games still waiting for analysis, newest first.
-    static func pending(in games: [ChessGame], now: Date = Date()) -> [ChessGame] {
+    static func pending(in games: [ChessGame], coursesOnly: Bool = false, skipping: Set<String> = [], now: Date = Date()) -> [ChessGame] {
         Array(games.lazy.filter {
             $0.analysis == nil && $0.userColorKnown && $0.source != .pasted && now.timeIntervalSince($0.endTime) < maxAge
+                && (!coursesOnly || $0.course != nil) && !skipping.contains($0.id)
         }
         .sorted { $0.endTime > $1.endTime }
         .prefix(gamesPerRun))
     }
 
-    /// Starts analyzing recent games in the background, unless the phone needs to save power.
+    /// Fills up practice from games already analyzed, then starts analyzing recent ones in the background,
+    /// unless the phone needs to save power. With the setting off, only course games are analyzed, because
+    /// they decide when you move up a level.
     static func run(store: Store, games: GamesStore) {
-        guard store.state.settings.autoPractice, !games.isBatchAnalyzing else { return }
-        let info = ProcessInfo.processInfo
-        guard !info.isLowPowerModeEnabled, info.thermalState == .nominal || info.thermalState == .fair else { return }
-        let list = pending(in: games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces)))
-        guard !list.isEmpty else { return }
-        games.startBatchAnalysis(from: list, level: store.state.settings.analysisLevel,
+        let list = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
+        let on = store.state.settings.autoPractice
+        if on {
+            // Reading a game back takes a moment, so only the newest few.
+            store.addPractice(from: Array(list.lazy.filter { $0.analysis != nil && store.now().timeIntervalSince($0.endTime) < maxAge }.prefix(10)))
+        }
+        guard !games.isBatchAnalyzing, phoneIsReady else { return }
+        let waiting = pending(in: list, coursesOnly: !on, skipping: games.failedAnalyses)
+        guard !waiting.isEmpty else { return }
+        games.startBatchAnalysis(from: waiting, level: store.state.settings.analysisLevel,
                                  benchmarkMsPerMove: store.state.settings.benchmarkMsPerMove, maxCount: gamesPerRun, quiet: true)
     }
 
@@ -42,7 +56,7 @@ enum AutoPractice {
         // In an opening course smaller slips count too: those first moves are what you're learning.
         if let course = OpeningCourse.course(game.course),
            let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: positions, analysis: a,
-                                        userColor: game.userColor, fromPly: from) {
+                                        userColor: game.userColor, won: game.result == .win, fromPly: from) {
             for m in debrief.moments where !found.contains(where: { $0.ply == m.ply }) {
                 found.append((m.ply, openingPuzzle(m, game: game, positions: positions, moves: pgn.moves, rating: rating)))
             }
@@ -68,15 +82,28 @@ extension Store {
     func gameAnalyzed(_ game: ChessGame) {
         guard game.userColorKnown else { return }
         recordCourseGame(game)
-        guard state.settings.autoPractice else { return }
+        if state.settings.autoPractice { addPractice(from: [game]) }
+    }
+
+    /// Saves the worst mistakes of these games for the Daily mix, until there's enough for today.
+    /// What doesn't fit now gets another chance on later days (see `AutoPractice.run`).
+    func addPractice(from games: [ChessGame]) {
         let key = Self.dayKey(now())
-        if state.autoAddedDay != key { state.autoAddedDay = key; state.autoAdded = 0 }
+        var added = state.autoAddedDay == key ? state.autoAdded : 0
+        let own = Set(state.personal.map(\.id))
+        var waiting = dueReviews().filter { own.contains($0.puzzleId) }.count
         let rating = Int((state.rating / 50).rounded() * 50)
-        for p in AutoPractice.puzzles(from: game, rating: rating) {
-            guard state.autoAdded < AutoPractice.perDay else { return }
-            guard !hasPersonal(p.id), !state.removedPersonal.contains(p.id) else { continue }
-            addPersonal(p, gameId: game.id)
-            state.autoAdded += 1
+        for game in games where game.analysis != nil && game.userColorKnown {
+            guard added < AutoPractice.perDay, waiting < AutoPractice.maxWaiting else { return }
+            for p in AutoPractice.puzzles(from: game, rating: rating) {
+                guard added < AutoPractice.perDay, waiting < AutoPractice.maxWaiting else { return }
+                guard !hasPersonal(p.id), !state.removedPersonal.contains(p.id) else { continue }
+                addPersonal(p, gameId: game.id)
+                added += 1
+                waiting += 1
+                state.autoAddedDay = key
+                state.autoAdded = added
+            }
         }
     }
 
@@ -91,7 +118,9 @@ extension Store {
     private func recordCourseGame(_ game: ChessGame) {
         guard let course = OpeningCourse.course(game.course), game.fromPly == nil, let a = game.analysis, let pgn = game.parsed,
               var progress = state.courses[course.id], game.courseLevel == progress.level,
-              let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a, userColor: game.userColor)
+              game.opponent.rating == SparringLevel.elo(progress.band), // the partner was changed halfway
+              let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a,
+                                          userColor: game.userColor, won: game.result == .win)
         else { return }
         let points = switch game.result { case .win: 1.0; case .draw: 0.5; default: 0.0 }
         progress.add(CourseGame(gameId: game.id, date: game.endTime, goodOpening: debrief.isGood, points: points))

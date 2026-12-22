@@ -442,8 +442,8 @@ struct SessionSummaryView: View {
                 }
                 if case .testOut(let u) = source {
                     let passed = store.progress(u).level >= 3
-                    Text(passed ? "Tested out. Next unit unlocked." : (results.count < 3 ? "Test-out stopped early." : "Not yet. Practice will get you there."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text(passed ? "Tested out. Next unit unlocked." : (clean < results.count ? "Testing out takes 3 first-try solves, so it ends at the first miss." : "Testing out takes 3 first-try solves."))
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }
             .padding(.horizontal, 16)
@@ -477,6 +477,7 @@ struct SessionSummaryView: View {
     private var headline: String {
         let r = Double(clean) / Double(max(results.count, 1))
         if results.isEmpty { return "Session ended" }
+        if case .testOut(let u) = source, store.progress(u).level < 3 { return "Not yet" }
         if r >= 0.9 { return "Sharp work" }
         if r >= 0.7 { return "Solid session" }
         return "Good practice"

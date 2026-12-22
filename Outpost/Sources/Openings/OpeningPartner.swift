@@ -17,6 +17,9 @@ enum OpeningPartner {
 
     /// A move giving up this much (in winning chances) is a mistake worth punishing.
     static let mistakeDrop = 8.0
+    /// How often a mistake game takes each chance to go wrong. Chances are rare enough (mistakes people make
+    /// here at least 1% of the time) that at 0.5 most of these games never had one.
+    static let mistakeChance = 0.85
     /// Moves within this much of the best count as strong.
     static let strongDrop = 3.0
     /// Rarer than this and it's a slip of the mouse, not something to prepare for.
@@ -44,7 +47,7 @@ enum OpeningPartner {
         case .mistake:
             let mistakes = real.filter { $0.reply.drop >= mistakeDrop }
             // Not at the first chance every time, or every game would go wrong on the same move.
-            if !mistakeMade, !mistakes.isEmpty, roll() < 0.5 {
+            if !mistakeMade, !mistakes.isEmpty, roll() < mistakeChance {
                 // Mistakes that often work in practice are the ones most worth learning to punish.
                 return pick(mistakes.map { ($0.reply, $0.share * ($0.reply.score >= 50 ? 2 : 1)) }, roll())
             }

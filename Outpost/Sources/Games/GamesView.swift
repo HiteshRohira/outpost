@@ -80,7 +80,7 @@ struct GamesView: View {
                 if id == CoachInsightsView.routeId {
                     CoachInsightsView()
                 } else {
-                    GameReviewView(gameId: id)
+                    GameReviewView(gameId: id).id(id)
                 }
             }
             .sheet(isPresented: $showPaste) {

@@ -74,7 +74,8 @@ struct YouView: View {
                 Section {
                     Toggle("Turn my games into practice", isOn: Binding(get: { store.state.settings.autoPractice }, set: { on in
                         store.state.settings.autoPractice = on
-                        if on { AutoPractice.run(store: store, games: games) }
+                        if !on, games.batchIsQuiet { games.cancelBatchAnalysis() }
+                        AutoPractice.run(store: store, games: games)
                     }))
                 } header: {
                     Text("Games")

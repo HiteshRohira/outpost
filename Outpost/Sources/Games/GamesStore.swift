@@ -110,6 +110,13 @@ final class GamesStore: ObservableObject {
     @Published private(set) var soloProgress: [String: Double] = [:]
     /// Called with every game whose analysis just finished.
     var onAnalyzed: ((ChessGame) -> Void)?
+    /// Called after games were fetched, once no batch is running.
+    var onRefreshed: (() -> Void)?
+    private var refreshedDuringBatch = false
+    /// True while a batch nobody asked for is running.
+    private(set) var batchIsQuiet = false
+    /// Games the engine couldn't analyze since launch, so they aren't tried over and over.
+    private(set) var failedAnalyses: Set<String> = []
 
     private var file = GamesFile()
     private let client = ChessComClient()
@@ -124,7 +131,8 @@ final class GamesStore: ObservableObject {
     /// Bumped per batch, so a cancelled batch that unwinds late can't clear a newer batch's state.
     private var batchRunId = 0
     /// Games a review screen is analyzing itself; the batch leaves these alone.
-    private var reviewAnalyzingIds: Set<String> = []
+    /// How many screens or tasks are analyzing each game; a cancelled run can overlap with the next one.
+    private var reviewAnalyzing: [String: Int] = [:]
     private static let saveQueue = DispatchQueue(label: "games-save", qos: .utility)
 
     static let maxStoredGames = 150
@@ -197,9 +205,10 @@ final class GamesStore: ObservableObject {
 
     /// Saves a game played inside the app (sparring) so it can be reviewed like any other.
     /// Written right away: this is the only copy, unlike imported games.
-    func addLocalGame(_ g: ChessGame) {
+    /// `then` runs once it is on disk, and never if that fails.
+    func addLocalGame(_ g: ChessGame, then: (@MainActor () -> Void)? = nil) {
         upsert(g)
-        writeNow()
+        writeNow(then: then)
     }
 
     /// Games to show for this username: theirs plus anything pasted or played here.
@@ -227,6 +236,7 @@ final class GamesStore: ObservableObject {
             }
             lastError = nil
             detectNew(username: user, announce: announce)
+            if isBatchAnalyzing { refreshedDuringBatch = true } else { onRefreshed?() }
         } catch let e as ChessComError {
             lastError = e.errorDescription
         } catch {
@@ -289,12 +299,13 @@ final class GamesStore: ObservableObject {
 
     /// Analyzes one game straight away, whether or not a screen stays open for it.
     func analyzeNow(_ id: String, level: AnalysisLevel) {
-        guard soloProgress[id] == nil, !reviewAnalyzingIds.contains(id), batchProgress?.currentGameId != id,
+        guard soloProgress[id] == nil, reviewAnalyzing[id] == nil, batchProgress?.currentGameId != id,
               let g = game(id), g.analysis == nil, let pgn = g.parsed, !pgn.moves.isEmpty else { return }
         soloProgress[id] = 0
         beginReviewAnalysis(id)
         Task {
-            let result = await GameAnalyzer.analyze(moves: pgn.moves, positions: pgn.positions, userColor: g.userColor, level: level) {
+            let result = await GameAnalyzer.analyze(moves: pgn.moves, positions: pgn.positions, userColor: g.userColor,
+                                                    fromPly: g.fromPly ?? 0, level: level) {
                 [weak self] p in self?.soloProgress[id] = p
             }
             endReviewAnalysis(id)
@@ -329,6 +340,7 @@ final class GamesStore: ObservableObject {
         }.prefix(maxCount))
 
         guard !queue.isEmpty else { return }
+        batchIsQuiet = quiet
         batchRunId += 1
         let myRun = batchRunId
 
@@ -359,13 +371,15 @@ final class GamesStore: ObservableObject {
                 let (item, wasDeferred) = work.removeFirst()
                 if Task.isCancelled { break }
                 guard let self, self.batchRunId == myRun else { break }
+                if quiet, !AutoPractice.phoneIsReady { break }
                 let gamePlies = item.pgn.moves.count
-                if self.game(item.game.id)?.analysis != nil {
+                // Read the game again: its side may have been switched, or it may be gone.
+                guard let current = self.game(item.game.id), current.analysis == nil else {
                     completedPlies += gamePlies
                     processed += 1
                     continue
                 }
-                if self.reviewAnalyzingIds.contains(item.game.id) {
+                if self.reviewAnalyzing[item.game.id] != nil {
                     if !wasDeferred {
                         work.append((item, true))
                     } else {
@@ -393,7 +407,8 @@ final class GamesStore: ObservableObject {
                 let result = await GameAnalyzer.analyze(
                     moves: item.pgn.moves,
                     positions: item.pgn.positions,
-                    userColor: item.game.userColor,
+                    userColor: current.userColor,
+                    fromPly: current.fromPly ?? 0,
                     level: level
                 ) { [weak self] p in
                     guard let self, self.batchRunId == myRun else { return }
@@ -416,10 +431,10 @@ final class GamesStore: ObservableObject {
                 }
 
                 if Task.isCancelled { break }
-                if let result {
-                    self.setAnalysis(result, for: item.game.id)
+                if let result, self.game(current.id)?.userColor == current.userColor {
+                    self.setAnalysis(result, for: current.id)
                     finishedAny = true
-                }
+                } else if result == nil { self.failedAnalyses.insert(current.id) }
                 completedPlies += gamePlies
                 processed += 1
             }
@@ -427,8 +442,13 @@ final class GamesStore: ObservableObject {
             guard let self, self.batchRunId == myRun else { return }
             self.batchProgress = nil
             self.batchTask = nil
+            self.batchIsQuiet = false
             if finishedAny && !Task.isCancelled && !quiet {
                 Haptics.success()
+            }
+            if self.refreshedDuringBatch {
+                self.refreshedDuringBatch = false
+                self.onRefreshed?()
             }
         }
     }
@@ -436,14 +456,19 @@ final class GamesStore: ObservableObject {
     var isBatchAnalyzing: Bool { batchTask != nil }
 
     /// Marks a game as being analyzed by its review screen, so the batch doesn't repeat the work.
-    func beginReviewAnalysis(_ id: String) { reviewAnalyzingIds.insert(id) }
-    func endReviewAnalysis(_ id: String) { reviewAnalyzingIds.remove(id) }
+    func beginReviewAnalysis(_ id: String) { reviewAnalyzing[id, default: 0] += 1 }
+    func endReviewAnalysis(_ id: String) {
+        let left = (reviewAnalyzing[id] ?? 0) - 1
+        reviewAnalyzing[id] = left > 0 ? left : nil
+    }
 
     func cancelBatchAnalysis() {
         batchRunId += 1
         batchTask?.cancel()
         batchTask = nil
         batchProgress = nil
+        batchIsQuiet = false
+        refreshedDuringBatch = false
     }
 
     private static func estimateBatchRemaining(
@@ -560,14 +585,24 @@ final class GamesStore: ObservableObject {
     }
 
     /// Serial queue: saves land in the order they were made.
-    private func writeNow() {
+    private func writeNow(then: (@MainActor () -> Void)? = nil) {
         guard canSave else { return }
         let snapshot = currentFile(), url = url
-        Self.saveQueue.async { Self.write(snapshot, to: url) }
+        Self.saveQueue.async {
+            guard Self.write(snapshot, to: url), let then else { return }
+            Task { @MainActor in then() }
+        }
     }
 
-    nonisolated private static func write(_ f: GamesFile, to url: URL) {
-        if let data = try? JSONEncoder().encode(f) { try? data.write(to: url, options: .atomic) }
+    @discardableResult
+    nonisolated private static func write(_ f: GamesFile, to url: URL) -> Bool {
+        do {
+            try JSONEncoder().encode(f).write(to: url, options: .atomic)
+            return true
+        } catch {
+            Log.storage.error("Games not saved: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 
     // MARK: Building games

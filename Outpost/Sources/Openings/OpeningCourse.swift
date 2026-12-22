@@ -16,6 +16,8 @@ struct OpeningCourse: Identifiable, Hashable {
     let setup: [String]
     /// All of these must be played for a game to count as this opening.
     let defining: Set<String>
+    /// Playing any of these early makes it a different opening.
+    var excluded: Set<String> = []
     /// Names the opening goes by in `OpeningBook`.
     let bookNames: [String]
 
@@ -31,7 +33,7 @@ struct OpeningCourse: Identifiable, Hashable {
             mainLine: ["d4", "d5", "Bf4", "Nf6", "e3", "c5", "c3", "Nc6", "Nd2", "e6", "Ngf3", "Bd6", "Bg3", "O-O", "Bd3"],
             partnerStart: [],
             setup: ["d2d4", "c1f4", "e2e3", "g1f3", "c2c3", "b1d2", "f1d3", "f4g3", "e1g1"],
-            defining: ["d2d4", "c1f4"], bookNames: ["London"]),
+            defining: ["d2d4", "c1f4"], excluded: ["c2c4"], bookNames: ["London"]),
         OpeningCourse(
             id: "carokann", name: "Caro-Kann", side: .black, symbol: "shield.lefthalf.filled",
             tagline: "A sturdy answer to 1. e4 that rarely gets you into early trouble.",
@@ -50,8 +52,10 @@ struct OpeningCourse: Identifiable, Hashable {
 
     /// True if you played the moves that make this opening within your first `within` moves.
     func isPlayed(in moves: [Move], within: Int = 5) -> Bool {
-        let mine = moves.enumerated().filter { ($0.offset % 2 == 0) == (side == .white) }.prefix(within).map(\.element.uci)
-        return defining.isSubset(of: mine)
+        let own = side == .white ? 0 : 1
+        let mine = moves.enumerated().filter { $0.offset % 2 == own }.prefix(within).map(\.element.uci)
+        let theirs = moves.enumerated().filter { $0.offset % 2 != own }.prefix(partnerStart.count).map(\.element.uci)
+        return defining.isSubset(of: mine) && excluded.isDisjoint(with: mine) && theirs == partnerStart
     }
 
     /// The next move that makes this opening what it is, or nil once they are all played.
@@ -65,13 +69,19 @@ struct OpeningCourse: Identifiable, Hashable {
         var mine: [String] = []
         for ply in moves.indices where positions[ply].turn == side {
             guard mine.count < within, let next = nextDefining(after: mine) else { return false }
-            if let entry = data?.entry(for: positions[ply]), !entry.replies.contains(where: { $0.move.uci == next && $0.drop <= Self.soundDrop }) {
-                return true
-            }
-            guard setup.contains(moves[ply].uci) else { return false }
-            mine.append(moves[ply].uci)
+            if let entry = data?.entry(for: positions[ply]), !isPlayable(next, in: entry) { return true }
+            // It was there to be played. Anything else is your choice, even a move that belongs to the setup:
+            // after 2. e3 the bishop can't get to f4 any more, and that isn't the partner's doing.
+            guard moves[ply].uci == next else { return false }
+            mine.append(next)
         }
         return false
+    }
+
+    /// The move that makes the opening is fine even when something else is a little better, as long as you
+    /// don't end up worse. After 1. d4 g6, Bf4 isn't the best move, but it is still a good London.
+    private func isPlayable(_ uci: String, in entry: OpeningData.Entry) -> Bool {
+        entry.replies.contains { $0.move.uci == uci && ($0.drop <= Self.soundDrop || entry.win - $0.drop >= OpeningDebrief.goodWin) }
     }
 
     /// Whether the partner should hold back a planned mistake, so that it happens in this opening and not before it.
@@ -85,9 +95,9 @@ struct OpeningCourse: Identifiable, Hashable {
     /// A sound move that keeps to the setup, or simply a good one when the setup doesn't fit.
     func recommendedMove(in position: Position, data: OpeningData? = .shared) -> Move? {
         guard position.turn == side, let entry = data?.entry(for: position) else { return nil }
-        let sound = entry.replies.filter { $0.drop <= Self.soundDrop }
+        let sound = entry.replies.filter { $0.drop <= Self.soundDrop && !(excluded.contains($0.move.uci) && position.fullmoveNumber <= 5) }
         // The moves that define the opening come first; after that, whichever part of the setup strong players choose here.
-        if let next = setup.first(where: { u in defining.contains(u) && sound.contains { $0.move.uci == u } }) { return Move(uci: next) }
+        if let next = setup.first(where: { defining.contains($0) && isPlayable($0, in: entry) }) { return Move(uci: next) }
         let strong = { (r: OpeningData.Reply) in r.shares.suffix(2).reduce(0, +) - r.drop / 50 }
         let ours = sound.filter { setup.contains($0.move.uci) && strong($0) > 0 }
         return (ours.max { strong($0) < strong($1) } ?? sound.max { strong($0) < strong($1) } ?? entry.replies.min { $0.drop < $1.drop })?.move
@@ -113,6 +123,18 @@ struct CourseProgress: Codable, Hashable {
     var gamesPlayed = 0
     /// Games already counted, so analyzing one again never counts it twice.
     var counted: Set<String> = []
+
+    init(band: Int) { self.band = band }
+
+    /// Forgiving, so a field added later never costs anyone their level.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        band = try c.decode(Int.self, forKey: .band)
+        level = (try? c.decode(Int.self, forKey: .level)) ?? 1
+        recent = (try? c.decode([CourseGame].self, forKey: .recent)) ?? []
+        gamesPlayed = (try? c.decode(Int.self, forKey: .gamesPlayed)) ?? recent.count
+        counted = (try? c.decode(Set<String>.self, forKey: .counted)) ?? Set(recent.map(\.gameId))
+    }
 
     static let window = 5
     static let goodNeeded = 4
@@ -208,27 +230,34 @@ struct OpeningDebrief: Equatable {
     /// Your winning chances when the opening ended, 0...100.
     let win: Double
     let moments: [Moment]
-    /// Partner mistakes you did punish (or at least didn't throw back).
+    /// Partner mistakes you made the most of.
     let punished: Int
+    /// The game stopped before the opening was over, without you winning, so it proves nothing yet.
+    let endedEarly: Bool
 
-    var isGood: Bool { (playedOpening || ruledOut) && win >= Self.goodWin }
+    var isGood: Bool { (playedOpening || ruledOut) && !endedEarly && win >= Self.goodWin }
 
     /// `fromPly`: where you took over, if the game started from a position rather than move one.
-    init?(course: OpeningCourse, moves: [Move], positions: [Position], analysis a: GameAnalysis, userColor: PieceColor, fromPly: Int = 0) {
+    init?(course: OpeningCourse, moves: [Move], positions: [Position], analysis a: GameAnalysis, userColor: PieceColor, won: Bool,
+          fromPly: Int = 0) {
         guard a.fits(moves: moves), positions.count == moves.count + 1, !moves.isEmpty else { return nil }
         let end = min(Self.endPly, moves.count)
         playedOpening = course.isPlayed(in: moves)
         ruledOut = !playedOpening && course.wasRuledOut(in: moves, positions: positions)
         win = a.evals[end].win(for: userColor)
+        endedEarly = moves.count < Self.endPly && !won
         var found: [Moment] = []
         var punished = 0
         for ply in fromPly..<max(fromPly, end) where positions[ply].turn == userColor {
             let gave = a.evals[ply].win(for: userColor) - a.evals[ply + 1].win(for: userColor)
             // `fromPly` is your first move, so a mistake just before it was already on the board.
-            let chance = ply > 0 && a.evals[ply].win(for: userColor) - a.evals[ply - 1].win(for: userColor) >= Self.slipDrop
-            if gave >= Self.slipDrop, let uci = a.best[ply], let best = Move(uci: uci), best != moves[ply] {
+            let gift = ply > 0 ? a.evals[ply].win(for: userColor) - a.evals[ply - 1].win(for: userColor) : 0
+            let chance = gift >= OpeningPartner.mistakeDrop
+            // Handing back half of a gift is a miss, even if you're still fine.
+            let missed = chance && gave >= gift / 2
+            if gave >= Self.slipDrop || missed, let uci = a.best[ply], let best = Move(uci: uci), best != moves[ply] {
                 found.append(Moment(ply: ply, played: moves[ply], best: best, missedChance: chance))
-            } else if chance { punished += 1 }
+            } else if chance, gave <= OpeningCourse.soundDrop { punished += 1 }
         }
         moments = found
         self.punished = punished

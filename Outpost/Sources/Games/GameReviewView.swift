@@ -119,8 +119,9 @@ struct GameReviewView: View {
                 if redoing { ownAnalysisStatus }
                 if let course = OpeningCourse.course(game.course),
                    let debrief = OpeningDebrief(course: course, moves: parsed.moves, positions: parsed.positions, analysis: a,
-                                                userColor: game.userColor, fromPly: game.fromPly ?? 0) {
-                    OpeningDebriefCard(course: course, debrief: debrief, positions: parsed.positions) { go($0) }
+                                                userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
+                    OpeningDebriefCard(course: course, debrief: debrief, positions: parsed.positions, onJump: { go($0) },
+                                       onPlay: { playOn = playConfig(from: $0, game: game, parsed: parsed) })
                 }
                 accuracyRow(game: game, analysis: a)
                 reviewMetaBar(parsed: parsed, analysis: a)
@@ -442,7 +443,7 @@ struct GameReviewView: View {
         if parsed == nil { setUp() }
         guard let g = game, parsed != nil, batchOnThisGame == nil, games.soloProgress[gameId] == nil else { return }
         guard analysis == nil || redoing else {
-            store.markPlan(.play)
+            noteReviewed(g)
             return
         }
         games.beginReviewAnalysis(gameId)
@@ -455,11 +456,17 @@ struct GameReviewView: View {
             Log.review.info("Analysis finished: \(gameId, privacy: .public) in \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s")
             games.setAnalysis(a, for: gameId)
             redoing = false
+            noteReviewed(g)
             Haptics.success()
             decorate()
         } else {
             Log.review.error("Analysis ended without a result: \(gameId, privacy: .public) after \(Date().timeIntervalSince(started), format: .fixed(precision: 1))s, cancelled \(Task.isCancelled)")
         }
+    }
+
+    private func noteReviewed(_ g: ChessGame) {
+        store.markPlan(.play)
+        if store.state.lastReviewed != g.id { store.state.lastReviewed = g.id }
     }
 
     /// A sparring game that starts right where you went wrong.

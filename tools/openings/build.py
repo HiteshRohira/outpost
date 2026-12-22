@@ -140,6 +140,15 @@ def grade(keep, stockfish, workers, nodes):
     [t.start() for t in ts]; [t.join() for t in ts]
 
 
+def unsure(keep):
+    """Only the moves whose verdict a deeper look could change: near the lines between strong (3), fine and mistake (8)."""
+    out = {}
+    for fen, (_, moves) in graded(keep).items():
+        near = {u: keep[fen][u] for u, (_, drop) in moves.items() if (2 <= drop <= 5 or 6 <= drop <= 12) and u in keep[fen]}
+        if near: out[fen] = near
+    return out
+
+
 def graded(keep):
     """Adds Stockfish's verdict: position -> (win% for the mover, {move: (row, win% given up)})."""
     ev = {f: (w, b) for f, w, b in cache().execute("select fen, white_win, best from eval")}
@@ -226,7 +235,7 @@ if __name__ == "__main__":
     a.add_argument("rest", nargs="+")
     a.add_argument("-o", default="Outpost/Resources/openings.bin")
     a.add_argument("--common", type=int, default=900, help="keep any position seen this often")
-    a.add_argument("--course", type=int, default=90, help="keep a position inside a studied opening seen this often")
+    a.add_argument("--course", type=int, default=45, help="keep a position inside a studied opening seen this often")
     a.add_argument("--stockfish", default=os.path.join(HOME, "stockfish/stockfish-macos-universal"))
     a.add_argument("--workers", type=int, default=4)
     o = a.parse_args()
@@ -241,5 +250,5 @@ if __name__ == "__main__":
     print(f"{len(keep)} positions, {sum(map(len, keep.values()))} moves kept")
     if o.what == "grade":
         grade(keep, o.stockfish, o.workers, QUICK)
-        grade({f: m for f, m in keep.items() if f in studied}, o.stockfish, o.workers, DEEP)
+        grade(unsure({f: m for f, m in keep.items() if f in studied and total(m) >= o.common / 3}), o.stockfish, o.workers, DEEP)
     if o.what == "pack": pack(graded(keep), o.o)

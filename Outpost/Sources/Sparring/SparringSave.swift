@@ -12,7 +12,8 @@ struct SavedSparringGame: Codable, Equatable {
     var course: String? = nil
     var courseLevel: Int? = nil
     var style: OpeningPartner.Style? = nil
-    var mistakeMade: Bool? = nil
+    /// The half-move where the partner made its planned mistake.
+    var mistakePly: Int? = nil
 
     var moveNumber: Int { moves.count / 2 + 1 }
 
@@ -50,6 +51,11 @@ final class SparringSave: ObservableObject {
     func store(_ game: SavedSparringGame) {
         current = game
         if let data = try? JSONEncoder().encode(game) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+
+    /// Clears the game that started then, and leaves any newer one alone.
+    func clear(startedAt: Date?) {
+        if let startedAt, current?.startedAt == startedAt { clear() }
     }
 
     func clear() {
