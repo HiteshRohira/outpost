@@ -3,8 +3,10 @@ import Charts
 
 struct YouView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @State private var confirmReset = false
     @State private var showLegend = false
+    @State private var showSkillMap = false
     @State private var username = ""
 
     var body: some View {
@@ -16,14 +18,26 @@ struct YouView: View {
                 }
 
                 Section {
-                    ForEach(Curriculum.stages) { stage in
-                        let units = Curriculum.units.filter { $0.stage == stage.id && !$0.isRulesUnit }
-                        if !units.isEmpty {
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(stage.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                ForEach(units) { u in SkillRow(unit: u) }
+                    DisclosureGroup(isExpanded: $showSkillMap) {
+                        ForEach(Curriculum.stages) { stage in
+                            let units = Curriculum.units.filter { $0.stage == stage.id && !$0.isRulesUnit }
+                            if !units.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text(stage.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    ForEach(units) { u in SkillRow(unit: u) }
+                                }
+                                .padding(.vertical, 6)
                             }
-                            .padding(.vertical, 6)
+                        }
+                    } label: {
+                        let skills = Curriculum.units.filter { !$0.isRulesUnit }
+                        let solid = skills.filter { store.progress($0).level >= 3 }.count
+                        HStack {
+                            Text("All skills")
+                            Spacer()
+                            Text("\(solid) of \(skills.count) solid")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     DisclosureGroup("What the levels mean", isExpanded: $showLegend) {
@@ -40,7 +54,6 @@ struct YouView: View {
                         }
                         .padding(.vertical, 6)
                     }
-                    .font(.subheadline)
                 } header: {
                     Text("Skill map")
                 }
@@ -50,11 +63,25 @@ struct YouView: View {
                         ChessComUsernameField(text: $username, boxed: false, onSubmit: saveUsername)
                         if username != store.state.settings.username {
                             Button("Save", action: saveUsername).font(.subheadline.bold())
+                                .disabled(!username.isEmpty && ChessComProfile.username(from: username) == nil)
                         }
                     }
                     ChessComHelp().padding(.vertical, 2)
                 } header: {
                     Text("chess.com")
+                }
+
+                Section {
+                    Toggle("Turn my games into practice", isOn: Binding(get: { store.state.settings.autoPractice }, set: { on in
+                        store.state.settings.autoPractice = on
+                        // Start over with the right games, or stop.
+                        if games.batchIsQuiet { games.cancelBatchAnalysis() }
+                        AutoPractice.run(store: store, games: games)
+                    }))
+                } header: {
+                    Text("Games")
+                } footer: {
+                    Text("Analyzes your new games on this phone and adds your biggest mistakes to the Daily mix. Pauses in Low Power Mode.")
                 }
 
                 Section("Settings") {
@@ -79,12 +106,20 @@ struct YouView: View {
                     Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
                     Toggle("Sounds", isOn: Binding(get: { store.state.settings.sounds }, set: { store.setSounds($0) }))
                     Button("Reset progress", role: .destructive) { confirmReset = true }
+                        .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
+                            Button("Reset", role: .destructive) {
+                                Haptics.warning()
+                                store.resetProgress()
+                            }
+                        } message: {
+                            Text("Levels, ratings and reviews will be cleared.")
+                        }
                 }
 
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Outpost \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                        Text("Puzzles from the Lichess database (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
+                        Text("Puzzles and opening data from Lichess (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
                             .foregroundStyle(.secondary)
                     }
                     .font(.caption)
@@ -94,14 +129,6 @@ struct YouView: View {
             .navigationTitle("You")
             .onAppear { username = store.state.settings.username }
             .onChange(of: store.state.settings.username) { _, u in username = u }
-            .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Reset", role: .destructive) {
-                    Haptics.warning()
-                    store.resetProgress()
-                }
-            } message: {
-                Text("Levels, ratings and reviews will be cleared.")
-            }
         }
     }
 

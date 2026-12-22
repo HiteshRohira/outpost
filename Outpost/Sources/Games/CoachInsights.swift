@@ -113,6 +113,8 @@ enum CoachInsightsEngine {
         let userColor: PieceColor
         let result: GameResult
         let opening: OpeningMatch?
+        /// Played on from another game, so it says nothing new about how you open.
+        let isReplay: Bool
         let phaseStats: [GamePhase: PhaseStats]
         let motifs: [Motif]
         let endgameHadRooks: Bool
@@ -124,7 +126,7 @@ enum CoachInsightsEngine {
     private static var cache: [DigestKey: GameDigest] = [:]
     private static var memo: (key: Int, profile: CoachProfile)?
 
-    static func build(from games: [ChessGame], userRating: Int) -> CoachProfile {
+    static func build(from games: [ChessGame], userRating: Int, removed: Set<String> = []) -> CoachProfile {
         let analyzed = games.filter { $0.analysis != nil }
         guard !analyzed.isEmpty else { return .empty }
 
@@ -133,6 +135,7 @@ enum CoachInsightsEngine {
         // Views rebuild often (e.g. on every batch-progress tick); skip work when inputs are unchanged.
         var hasher = Hasher()
         hasher.combine(roundedRating)
+        hasher.combine(removed)
         for g in analyzed {
             hasher.combine(g.id)
             hasher.combine(g.userColor)
@@ -141,12 +144,12 @@ enum CoachInsightsEngine {
         }
         let memoKey = hasher.finalize()
         if let memo, memo.key == memoKey { return memo.profile }
-        let profile = assemble(analyzed: analyzed, roundedRating: roundedRating)
+        let profile = assemble(analyzed: analyzed, roundedRating: roundedRating, removed: removed)
         memo = (memoKey, profile)
         return profile
     }
 
-    private static func assemble(analyzed: [ChessGame], roundedRating: Int) -> CoachProfile {
+    private static func assemble(analyzed: [ChessGame], roundedRating: Int, removed: Set<String>) -> CoachProfile {
         var digests: [GameDigest] = []
         digests.reserveCapacity(analyzed.count)
 
@@ -219,7 +222,7 @@ enum CoachInsightsEngine {
         var seenMistakeIds = Set<String>()
         var mistakePuzzles: [Puzzle] = []
         for d in digests.sorted(by: { $0.endTime > $1.endTime }) {
-            for p in d.keyMomentPuzzles where seenMistakeIds.insert(p.id).inserted {
+            for p in d.keyMomentPuzzles where !removed.contains(p.id) && seenMistakeIds.insert(p.id).inserted {
                 mistakePuzzles.append(p)
             }
         }
@@ -262,23 +265,27 @@ enum CoachInsightsEngine {
         let moves = pgn.moves
         let opening = OpeningBook.detect(pgn: pgn)
         let bookPlies = opening?.bookPlyCount ?? 0
+        // A game played on from an earlier one repeats its first moves; count only the new ones.
+        let from = game.fromPly ?? 0
+        let keyMoments = analysis.keyMoments.filter { $0.ply >= from }
 
         let stats = PhaseAnalyzer.stats(
             moves: moves,
             positions: positions,
             analysis: analysis,
             userColor: game.userColor,
-            bookPlyCount: bookPlies
+            bookPlyCount: bookPlies,
+            fromPly: from
         )
 
-        let motifs = analysis.keyMoments.map(\.motif)
+        let motifs = keyMoments.map(\.motif)
 
         // Inspect endgame error positions to pick the most relevant endgame curriculum unit.
         var endgameHadRooks = false
         var endgameHadAdvancedPawn = false
         let phases = PhaseAnalyzer.phases(positions: positions, moveCount: moves.count, bookPlyCount: bookPlies)
 
-        for i in 0..<moves.count where positions[i].turn == game.userColor && phases[i] == .endgame {
+        for i in 0..<moves.count where i >= from && positions[i].turn == game.userColor && phases[i] == .endgame {
             if analysis.classes[i].isError {
                 let pos = positions[i]
                 if pos.board.contains(where: { $0?.kind == .rook }) {
@@ -295,9 +302,9 @@ enum CoachInsightsEngine {
         }
 
         // Opening practice candidates from this game
-        let momentByPly = Dictionary(uniqueKeysWithValues: analysis.keyMoments.map { ($0.ply, $0) })
+        let momentByPly = Dictionary(uniqueKeysWithValues: keyMoments.map { ($0.ply, $0) })
         var openingCandidates: [OpeningCandidate] = []
-        for ply in 0..<moves.count where phases[ply] == .opening && positions[ply].turn == game.userColor {
+        for ply in 0..<moves.count where ply >= from && phases[ply] == .opening && positions[ply].turn == game.userColor {
             guard ply < analysis.best.count, let bestUCI = analysis.best[ply],
                   let bestMove = Move(uci: bestUCI), positions[ply].isLegal(bestMove) else { continue }
             let cls = analysis.classes[ply]
@@ -333,7 +340,7 @@ enum CoachInsightsEngine {
         }
 
         // Key-moment puzzles for personal mistake drills
-        let kmPuzzles = analysis.keyMoments.compactMap {
+        let kmPuzzles = keyMoments.compactMap {
             PersonalPuzzle.make(from: $0, game: game, positions: positions, moves: moves, rating: rating)
         }
 
@@ -343,6 +350,7 @@ enum CoachInsightsEngine {
             userColor: game.userColor,
             result: game.result,
             opening: opening,
+            isReplay: game.fromPly != nil,
             phaseStats: stats,
             motifs: motifs,
             endgameHadRooks: endgameHadRooks,
@@ -368,7 +376,7 @@ enum CoachInsightsEngine {
         }
 
         var buckets: [String: Bucket] = [:]
-        for d in digests where d.userColor == color {
+        for d in digests where d.userColor == color && !d.isReplay {
             guard let opening = d.opening else { continue }
             var b = buckets[opening.name] ?? Bucket(eco: opening.eco)
             if b.eco == nil { b.eco = opening.eco }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct OnboardingView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var router: Router
     @ObservedObject private var appearance = Appearance.shared
     @State private var page = 0
     @State private var experience: Int?
@@ -42,6 +43,14 @@ struct OnboardingView: View {
                 .padding(.bottom, 16)
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        // Kept through "Reset progress", or shared in before this page opened.
+        .onAppear { if username.isEmpty { username = store.state.settings.username } }
+        .onChange(of: store.state.settings.username) { _, u in if !u.isEmpty { username = u } }
+    }
+
+    /// Typed something that isn't a chess.com name; Skip still works.
+    private var badUsername: Bool {
+        page == 2 && !username.isEmpty && ChessComProfile.username(from: username) == nil
     }
 
     private var slide: AnyTransition {
@@ -134,8 +143,6 @@ struct OnboardingView: View {
             Spacer()
         }
         .padding(.horizontal, 24)
-        // A profile shared in from chess.com lands in settings.
-        .onChange(of: store.state.settings.username) { _, u in if !u.isEmpty { username = u } }
     }
 
     private var footer: some View {
@@ -145,10 +152,10 @@ struct OnboardingView: View {
                 if page == 2 { finish() } else { withAnimation(.smooth(duration: 0.35)) { page += 1 } }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(page == 1 && experience == nil)
-            .opacity(page == 1 && experience == nil ? 0.5 : 1)
+            .disabled((page == 1 && experience == nil) || badUsername)
+            .opacity((page == 1 && experience == nil) || badUsername ? 0.5 : 1)
             if page == 2 {
-                Button("Skip") { username = ""; finish() }
+                Button("Skip") { username = store.state.settings.username; finish() }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .frame(height: 30)
@@ -165,7 +172,9 @@ struct OnboardingView: View {
 
     private func finish() {
         focused = false
+        guard !badUsername else { return }
         username = ChessComProfile.username(from: username) ?? ""
+        router.tab = .learn
         Haptics.success()
         store.applyOnboarding(experience: experience ?? 0, username: username)
     }

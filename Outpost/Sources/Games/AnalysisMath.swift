@@ -227,7 +227,7 @@ enum PhaseAnalyzer {
     /// Computes Opening / Middlegame / Endgame accuracy and error counts for `userColor`
     /// directly from any `GameAnalysis`, including previously cached analyses.
     static func stats(moves: [Move], positions: [Position], analysis: GameAnalysis,
-                      userColor: PieceColor, bookPlyCount: Int) -> [GamePhase: PhaseStats] {
+                      userColor: PieceColor, bookPlyCount: Int, fromPly: Int = 0) -> [GamePhase: PhaseStats] {
         var out: [GamePhase: PhaseStats] = [
             .opening: PhaseStats(),
             .middlegame: PhaseStats(),
@@ -235,7 +235,7 @@ enum PhaseAnalyzer {
         ]
         let count = min(moves.count, min(analysis.classes.count, positions.count))
         for i in 0..<count {
-            guard positions[i].turn == userColor else { continue }
+            guard i >= fromPly, positions[i].turn == userColor else { continue }
             let ph = phase(at: i, position: positions[i], bookPlyCount: bookPlyCount)
             var s = out[ph] ?? PhaseStats()
             s.moveCount += 1

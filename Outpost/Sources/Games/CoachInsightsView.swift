@@ -86,7 +86,7 @@ struct CoachInsightsView: View {
 
     private var username: String { store.state.settings.username.trimmingCharacters(in: .whitespaces) }
     private var profile: CoachProfile {
-        CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating))
+        CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
 
     var body: some View {
@@ -238,7 +238,7 @@ struct CoachInsightsView: View {
                 if !p.mistakePuzzles.isEmpty {
                     Button { launch(.personalPuzzles, profile: p) } label: {
                         RowCard(symbol: "scope", title: "Your mistakes",
-                                subtitle: "\(min(10, p.mistakePuzzles.count)) positions from your games")
+                                subtitle: "\(min(10, p.mistakePuzzles.count)) position\(p.mistakePuzzles.count == 1 ? "" : "s") from your games")
                     }
                     .buttonStyle(PressableStyle())
                 }
@@ -426,7 +426,8 @@ struct BatchAnalyzeCard: View {
     static let maxCount = 5
 
     private var pending: [ChessGame] {
-        Array(list.filter { $0.analysis == nil && ($0.parsed?.moves.count ?? 0) >= 2 }.prefix(Self.maxCount))
+        // Lazy, so only the first few games are parsed, not the whole list.
+        Array(list.lazy.filter { $0.analysis == nil && ($0.parsed?.moves.count ?? 0) >= 2 }.prefix(Self.maxCount))
     }
 
     var body: some View {

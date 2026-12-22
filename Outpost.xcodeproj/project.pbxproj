@@ -9,11 +9,15 @@
 /* Begin PBXBuildFile section */
 		0A485CF44771C7488480D702 /* GameReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 098294CB7954E601D29F8724 /* GameReviewView.swift */; };
 		0B8A802D355721090B8728E7 /* StockfishService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80CBDEF2B509BDBD13010C21 /* StockfishService.swift */; };
+		0D390C976E2640893E64ECCB /* Log.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7000594910A2F91229C0F6 /* Log.swift */; };
+		0F7C0DC82D6666143ACABD30 /* SavedFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE2A5D6DD81E07FBE859DD2 /* SavedFile.swift */; };
 		1182E0CE5FC485DF78958BCD /* Puzzle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75641F598B36514437CA13AF /* Puzzle.swift */; };
 		127B96A97E73D8123DF5166F /* promotion.caf in Resources */ = {isa = PBXBuildFile; fileRef = B18B21E8B69C201181F63E96 /* promotion.caf */; };
 		12CDD18ECAF96482A755954A /* ChessCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85973D1B194F4EFDD36A5C6F /* ChessCore.swift */; };
 		19ACDE273C2F0CA14728DC4E /* ChessComProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */; };
 		1E86B9159401FDFB950A9D46 /* LearnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7FB60A02EC9E5E7A79A808 /* LearnView.swift */; };
+		2077E892B0D6F38C7CA70074 /* TodayCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32F3E0F8E5C0BA7B541273B /* TodayCard.swift */; };
+		244DEFDDE488F447E47402C2 /* ChessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0043136EB6E360AD2CB98C /* ChessTests.swift */; };
 		26190CBD10575850E30E85F6 /* maia2_meta.json in Resources */ = {isa = PBXBuildFile; fileRef = F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */; };
 		264B5024D0258ADCE668CF49 /* TrainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 465B0D4655815D531F5C4655 /* TrainView.swift */; };
 		292363213B1FF9FE7D32FB7E /* PuzzleSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF0A898BF547CFCF9DBA5C8 /* PuzzleSessionView.swift */; };
@@ -21,8 +25,10 @@
 		2E8AA828CBF7912AFBA9BBF1 /* illegal.caf in Resources */ = {isa = PBXBuildFile; fileRef = DC99E31B2D84EC6E5AB6F236 /* illegal.caf */; };
 		309831595CB1F146F2F1CC49 /* PuzzleController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC39E84E01B3793C79F7E30F /* PuzzleController.swift */; };
 		31C7A9984C2D6AAC598BF598 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F6C579373103008056F88D /* ShareViewController.swift */; };
+		3503C817E4954081AFCE28C6 /* AutoPractice.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31C380D883E7E9270E8733C /* AutoPractice.swift */; };
 		371AA1BA582A115F71B439D7 /* 10-contrast.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 792E5E469A9EBFBE24D77575 /* 10-contrast.chesspack */; };
 		3A0BB20B4CCE232677B0A512 /* 08-geometric.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = A8517A5257CCACAC2376CE1E /* 08-geometric.chesspack */; };
+		3D70DBC3D27682DB2A86AF6B /* StorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BF32E2702C0C35E6299079 /* StorageTests.swift */; };
 		44D69A01A1A5DFB9D318701F /* BoardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222B60B40A085673EA7F6646 /* BoardModel.swift */; };
 		4660619D115D7B634BE5746F /* Curriculum.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F1E9E16AB37073663E4AAA /* Curriculum.swift */; };
 		55409CF178A9140DA310A857 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 71926FE1DE2828EBB95F9A75 /* Assets.xcassets */; };
@@ -38,18 +44,23 @@
 		758DF8BCF2E68D323E77E43D /* AppearanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3CE6A62DEF359899AC68290 /* AppearanceView.swift */; };
 		760AA39D91B83BF4EF2486DD /* Sounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DFCC5F82A5CB3B9BB469BB /* Sounds.swift */; };
 		796C857243E8E694B46776E6 /* nn-37f18f62d772.nnue in Resources */ = {isa = PBXBuildFile; fileRef = 0C17E57A57C054C0F789B14A /* nn-37f18f62d772.nnue */; };
+		7E0719850C0648F7D2FFE539 /* OpeningData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A6D5227F6DCF7C69EAEB8EC /* OpeningData.swift */; };
 		7FFCCFF1EEFDF59052C51B21 /* correct.caf in Resources */ = {isa = PBXBuildFile; fileRef = A4741CD3EA8B4C761A7AC814 /* correct.caf */; };
 		807F7A76CFA9807EAB010EEA /* GamesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F4628B092AF8D720E1819D /* GamesView.swift */; };
+		8222C59BA166134DC9CBFE31 /* DailyPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A349C982593F0DDE3D6FC38F /* DailyPlan.swift */; };
 		89C0D43331A9F77FAC3B6910 /* ChessKitEngine in Frameworks */ = {isa = PBXBuildFile; productRef = A7F21E48260609E5C046FD35 /* ChessKitEngine */; };
 		8BA6B2014161394BD5DBFA5C /* 04-flat.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 37DEC28A2312E27027EBF349 /* 04-flat.chesspack */; };
 		8F31B20D24A9ED7772FE0D3D /* OpeningBook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 759F98581ABA25B4C27CA965 /* OpeningBook.swift */; };
 		8FED6A26D5D1FDCCFFE37503 /* CoachInsightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */; };
 		91273CA39600DDCDEA3A39FE /* puzzles.json in Resources */ = {isa = PBXBuildFile; fileRef = 96E8856E29E8757349E5269F /* puzzles.json */; };
+		9557662815ADFACFB0F7A681 /* ProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 897490AB1167CF87FB92F416 /* ProgressTests.swift */; };
 		96A15B71962B82FD3AF6636F /* 01-stout.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 778E3F7514189A8FBEC34D7F /* 01-stout.chesspack */; };
+		973D877FBFD233F4782841D4 /* OpeningPartner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 510C9E894A74C34A587191EE /* OpeningPartner.swift */; };
 		9FA31FED1BCA6456EC1F9F85 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 582E16BEF66113F270E8F8E6 /* AppState.swift */; };
 		9FB2E8D444822B28D208593F /* 06-bevel.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 6E0C2CD22D45828497A625C4 /* 06-bevel.chesspack */; };
 		A0CA5B14A0F33C0F0338FDAE /* Maia2Rapid.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = A9B9BEB2BE2938185A8875F5 /* Maia2Rapid.mlpackage */; };
 		A12FF8E4ED2D1FBE02077D83 /* GameModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5313C20747F61AE0816FC593 /* GameModels.swift */; };
+		A24E2A20E800DD95BB6B322E /* SparringSave.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CF139F2BAD8EDC018986B67 /* SparringSave.swift */; };
 		A39BAF7EC9378CC95F97B505 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057CF435D6061C7A0AC9B798 /* Store.swift */; };
 		A5B1AE76C8AF5961A82DB56D /* SparringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79DF7605C8D3B07825A01420 /* SparringView.swift */; };
 		AD96ADE29ADF9D9F44C0EB30 /* GamesStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55A5C0C0886B9E3AABD9ADF /* GamesStore.swift */; };
@@ -59,27 +70,39 @@
 		B3941E8C07AAFC6F2E8C5628 /* AnalysisMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B34221DC8F1C635167F90B /* AnalysisMath.swift */; };
 		B407467C9A0F6E3B9E57F27F /* YouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E5D63380669E5C453AFE4A /* YouView.swift */; };
 		B5D81CFE80B9ECB2A9C5136D /* checkmate.caf in Resources */ = {isa = PBXBuildFile; fileRef = 373C9CED41FC9113990A94E1 /* checkmate.caf */; };
+		B63454AF2A5E6F0042DD6CF8 /* OpeningViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA38E1A3E42CE3389B7328F8 /* OpeningViews.swift */; };
 		B65A04DE0575D5755220608A /* CoachInsights.swift in Sources */ = {isa = PBXBuildFile; fileRef = B53E8C9160A67B9450E6830E /* CoachInsights.swift */; };
 		B84DEFECCBE8B71D2CD3A47C /* GameAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60EE5749F9A2A637052CFAF6 /* GameAnalyzer.swift */; };
 		BD1AF16692BAB50ADA8F411B /* ChessComProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */; };
 		BE1B7412031A35D5F8DC7FED /* 02-stout-soft.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 7894CF9C74C79F77189673AE /* 02-stout-soft.chesspack */; };
 		BFCD3FF0C41997251D25FCE8 /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F578D21B4AA9689EBD5980A /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		BFE29B9C2BCFD78D6CF64444 /* Fixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39729D4119993C4B42D311A /* Fixtures.swift */; };
 		C311542F5AC124A2DA52920F /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4A039FE2B15D79C9BA9B3AF /* Components.swift */; };
+		C47748136FEC0C720B5E2DA1 /* OpeningCourse.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D725F6B56B97890676074B /* OpeningCourse.swift */; };
 		C5A0F5F9872856CA2810952D /* move.caf in Resources */ = {isa = PBXBuildFile; fileRef = 26609E72683226317450D5BE /* move.caf */; };
 		C68919F31C165DE8D29663E3 /* BoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9752C0692BA2876DAB968BC /* BoardView.swift */; };
 		C95E55DA92B09AF4BBFDAF65 /* nn-1111cefa1111.nnue in Resources */ = {isa = PBXBuildFile; fileRef = B1FD854BF9106C383D854FA0 /* nn-1111cefa1111.nnue */; };
 		CBCE678237BE81AE20794FF2 /* 09-tall-crown.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 0491478A4A4855D32DD13BEE /* 09-tall-crown.chesspack */; };
 		D0D292677AFEE5F790C2099E /* 03-classic-line.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = C02F64A68FDACA26D07DC2A5 /* 03-classic-line.chesspack */; };
 		DC9B972002C38338083C7A11 /* ChessComClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D9EA5580D142FC6B6C5F15 /* ChessComClient.swift */; };
+		DE811533E6CDA791F592EC92 /* openings.bin in Resources */ = {isa = PBXBuildFile; fileRef = BACAB4A4061DEDEEB25372B8 /* openings.bin */; };
 		E1EF98821864A19788F3468A /* solved.caf in Resources */ = {isa = PBXBuildFile; fileRef = 8E25BE3182118FDF098A6D5B /* solved.caf */; };
 		E2C86AEED829FC389AE249AE /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC3F2AABDEB35A85DBF8004 /* OnboardingView.swift */; };
 		E758CC90E84DB2F1B06DEE1A /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB35E3E3B5CC86353527512 /* Theme.swift */; };
 		E8EEE3789B46125CCC35A5EC /* ChessComUsernameField.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */; };
 		EB2BE06E28B47347DB678AF6 /* MaiaEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05F5B46372BE583BCC7F2E41 /* MaiaEngine.swift */; };
 		F7C1CBB3AF14DF847D074E90 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = C835095BD74D4E402DD0CF1D /* Appearance.swift */; };
+		FEB2D0B931EF9A219887D3B5 /* OpeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87880E2076C1BD8BD5CD023A /* OpeningTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		73082CC11758DA4899892B9B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 849E883A9D4C88B8AC7996C2 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D454E1DF169BB9129734E565;
+			remoteInfo = Outpost;
+		};
 		DA339D8A47FD3FDDFBCF5CB8 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 849E883A9D4C88B8AC7996C2 /* Project object */;
@@ -124,15 +147,21 @@
 		385107F4E3CF73079B1997AE /* Outpost.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Outpost.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		465B0D4655815D531F5C4655 /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
 		4CB35E3E3B5CC86353527512 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		4F0043136EB6E360AD2CB98C /* ChessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessTests.swift; sourceTree = "<group>"; };
 		4F578D21B4AA9689EBD5980A /* ShareExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		510C9E894A74C34A587191EE /* OpeningPartner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningPartner.swift; sourceTree = "<group>"; };
 		5313C20747F61AE0816FC593 /* GameModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModels.swift; sourceTree = "<group>"; };
+		5754A1437DE6005D5AFA35A0 /* OutpostTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = OutpostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		582E16BEF66113F270E8F8E6 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		5A6D5227F6DCF7C69EAEB8EC /* OpeningData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningData.swift; sourceTree = "<group>"; };
 		5BE3964507EF2504B043E4F2 /* wrong.caf */ = {isa = PBXFileReference; path = wrong.caf; sourceTree = "<group>"; };
 		5E79364E74411B3104BAC0FE /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		60EE5749F9A2A637052CFAF6 /* GameAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAnalyzer.swift; sourceTree = "<group>"; };
 		68C918962EF97F339475E80D /* AnalysisSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisSettingsView.swift; sourceTree = "<group>"; };
+		6CF139F2BAD8EDC018986B67 /* SparringSave.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparringSave.swift; sourceTree = "<group>"; };
 		6E0C2CD22D45828497A625C4 /* 06-bevel.chesspack */ = {isa = PBXFileReference; path = "06-bevel.chesspack"; sourceTree = "<group>"; };
 		71926FE1DE2828EBB95F9A75 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		71BF32E2702C0C35E6299079 /* StorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageTests.swift; sourceTree = "<group>"; };
 		73DFCC5F82A5CB3B9BB469BB /* Sounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sounds.swift; sourceTree = "<group>"; };
 		75641F598B36514437CA13AF /* Puzzle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Puzzle.swift; sourceTree = "<group>"; };
 		759F98581ABA25B4C27CA965 /* OpeningBook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningBook.swift; sourceTree = "<group>"; };
@@ -140,15 +169,20 @@
 		7894CF9C74C79F77189673AE /* 02-stout-soft.chesspack */ = {isa = PBXFileReference; path = "02-stout-soft.chesspack"; sourceTree = "<group>"; };
 		792E5E469A9EBFBE24D77575 /* 10-contrast.chesspack */ = {isa = PBXFileReference; path = "10-contrast.chesspack"; sourceTree = "<group>"; };
 		79DF7605C8D3B07825A01420 /* SparringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparringView.swift; sourceTree = "<group>"; };
+		7BE2A5D6DD81E07FBE859DD2 /* SavedFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedFile.swift; sourceTree = "<group>"; };
 		7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComProfile.swift; sourceTree = "<group>"; };
 		80CBDEF2B509BDBD13010C21 /* StockfishService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockfishService.swift; sourceTree = "<group>"; };
 		83F4628B092AF8D720E1819D /* GamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesView.swift; sourceTree = "<group>"; };
 		85973D1B194F4EFDD36A5C6F /* ChessCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessCore.swift; sourceTree = "<group>"; };
+		87880E2076C1BD8BD5CD023A /* OpeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningTests.swift; sourceTree = "<group>"; };
+		897490AB1167CF87FB92F416 /* ProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressTests.swift; sourceTree = "<group>"; };
 		8E25BE3182118FDF098A6D5B /* solved.caf */ = {isa = PBXFileReference; path = solved.caf; sourceTree = "<group>"; };
 		8E3D0E27FB3F14036F301B6B /* 07-cup-king.chesspack */ = {isa = PBXFileReference; path = "07-cup-king.chesspack"; sourceTree = "<group>"; };
 		96E8856E29E8757349E5269F /* puzzles.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = puzzles.json; sourceTree = "<group>"; };
 		97F1E9E16AB37073663E4AAA /* Curriculum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Curriculum.swift; sourceTree = "<group>"; };
 		9F7FB60A02EC9E5E7A79A808 /* LearnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearnView.swift; sourceTree = "<group>"; };
+		A349C982593F0DDE3D6FC38F /* DailyPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyPlan.swift; sourceTree = "<group>"; };
+		A39729D4119993C4B42D311A /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
 		A4741CD3EA8B4C761A7AC814 /* correct.caf */ = {isa = PBXFileReference; path = correct.caf; sourceTree = "<group>"; };
 		A8517A5257CCACAC2376CE1E /* 08-geometric.chesspack */ = {isa = PBXFileReference; path = "08-geometric.chesspack"; sourceTree = "<group>"; };
 		A9B9BEB2BE2938185A8875F5 /* Maia2Rapid.mlpackage */ = {isa = PBXFileReference; path = Maia2Rapid.mlpackage; sourceTree = "<group>"; };
@@ -157,8 +191,11 @@
 		B1FD854BF9106C383D854FA0 /* nn-1111cefa1111.nnue */ = {isa = PBXFileReference; path = "nn-1111cefa1111.nnue"; sourceTree = "<group>"; };
 		B53E8C9160A67B9450E6830E /* CoachInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachInsights.swift; sourceTree = "<group>"; };
 		B55A5C0C0886B9E3AABD9ADF /* GamesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesStore.swift; sourceTree = "<group>"; };
+		BA38E1A3E42CE3389B7328F8 /* OpeningViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningViews.swift; sourceTree = "<group>"; };
+		BACAB4A4061DEDEEB25372B8 /* openings.bin */ = {isa = PBXFileReference; lastKnownFileType = archive.macbinary; path = openings.bin; sourceTree = "<group>"; };
 		BDC3F2AABDEB35A85DBF8004 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		C02F64A68FDACA26D07DC2A5 /* 03-classic-line.chesspack */ = {isa = PBXFileReference; path = "03-classic-line.chesspack"; sourceTree = "<group>"; };
+		C32F3E0F8E5C0BA7B541273B /* TodayCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayCard.swift; sourceTree = "<group>"; };
 		C3A213E2C71B0DBB4470B9C0 /* draw.caf */ = {isa = PBXFileReference; path = draw.caf; sourceTree = "<group>"; };
 		C835095BD74D4E402DD0CF1D /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachInsightsView.swift; sourceTree = "<group>"; };
@@ -170,12 +207,15 @@
 		D8F6C579373103008056F88D /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		DC99E31B2D84EC6E5AB6F236 /* illegal.caf */ = {isa = PBXFileReference; path = illegal.caf; sourceTree = "<group>"; };
 		E9752C0692BA2876DAB968BC /* BoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardView.swift; sourceTree = "<group>"; };
+		EB7000594910A2F91229C0F6 /* Log.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Log.swift; sourceTree = "<group>"; };
 		F03EECBAFE912E6CF3AF3778 /* OutpostApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutpostApp.swift; sourceTree = "<group>"; };
 		F04642902BAE7184B0A8B56E /* castle.caf */ = {isa = PBXFileReference; path = castle.caf; sourceTree = "<group>"; };
+		F1D725F6B56B97890676074B /* OpeningCourse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningCourse.swift; sourceTree = "<group>"; };
+		F31C380D883E7E9270E8733C /* AutoPractice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoPractice.swift; sourceTree = "<group>"; };
 		F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = maia2_meta.json; sourceTree = "<group>"; };
 		F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComUsernameField.swift; sourceTree = "<group>"; };
 		FC39E84E01B3793C79F7E30F /* PuzzleController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PuzzleController.swift; sourceTree = "<group>"; };
-		"TEMP_6FB580E2-ED33-4F4C-82F7-7E4CFAA7D287" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		"TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +237,7 @@
 				9F7FB60A02EC9E5E7A79A808 /* LearnView.swift */,
 				0E57A43C1A76941E341F2208 /* LessonFlowView.swift */,
 				D4563A31EA3BE46F37AA76C9 /* RulesLessonView.swift */,
+				C32F3E0F8E5C0BA7B541273B /* TodayCard.swift */,
 			);
 			path = Learn;
 			sourceTree = "<group>";
@@ -213,7 +254,9 @@
 			isa = PBXGroup;
 			children = (
 				582E16BEF66113F270E8F8E6 /* AppState.swift */,
+				A349C982593F0DDE3D6FC38F /* DailyPlan.swift */,
 				75641F598B36514437CA13AF /* Puzzle.swift */,
+				7BE2A5D6DD81E07FBE859DD2 /* SavedFile.swift */,
 				057CF435D6061C7A0AC9B798 /* Store.swift */,
 			);
 			path = Model;
@@ -223,6 +266,7 @@
 			isa = PBXGroup;
 			children = (
 				29B34221DC8F1C635167F90B /* AnalysisMath.swift */,
+				F31C380D883E7E9270E8733C /* AutoPractice.swift */,
 				25D9EA5580D142FC6B6C5F15 /* ChessComClient.swift */,
 				B53E8C9160A67B9450E6830E /* CoachInsights.swift */,
 				CA920DF42BD9DA9692446360 /* CoachInsightsView.swift */,
@@ -269,6 +313,7 @@
 			isa = PBXGroup;
 			children = (
 				71926FE1DE2828EBB95F9A75 /* Assets.xcassets */,
+				BACAB4A4061DEDEEB25372B8 /* openings.bin */,
 				96E8856E29E8757349E5269F /* puzzles.json */,
 				D8ED9F1A788E473D2ADF6CE7 /* maia */,
 				AEAF7D3F7B3908B5FD0EED1F /* nnue */,
@@ -278,10 +323,23 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
+		3EEA444085F102E36E045ECD /* OutpostTests */ = {
+			isa = PBXGroup;
+			children = (
+				4F0043136EB6E360AD2CB98C /* ChessTests.swift */,
+				A39729D4119993C4B42D311A /* Fixtures.swift */,
+				87880E2076C1BD8BD5CD023A /* OpeningTests.swift */,
+				897490AB1167CF87FB92F416 /* ProgressTests.swift */,
+				71BF32E2702C0C35E6299079 /* StorageTests.swift */,
+			);
+			path = OutpostTests;
+			sourceTree = "<group>";
+		};
 		40969DB3EB333D4CCC64FCC4 = {
 			isa = PBXGroup;
 			children = (
 				78875D075B960C317A9AC4D9 /* Outpost */,
+				3EEA444085F102E36E045ECD /* OutpostTests */,
 				51F74F8D55DF79F5FF8B13EA /* ShareExtension */,
 				420B2A6310B9D85EFC726D31 /* Products */,
 			);
@@ -291,6 +349,7 @@
 			isa = PBXGroup;
 			children = (
 				385107F4E3CF73079B1997AE /* Outpost.app */,
+				5754A1437DE6005D5AFA35A0 /* OutpostTests.xctest */,
 				4F578D21B4AA9689EBD5980A /* ShareExtension.appex */,
 			);
 			name = Products;
@@ -314,6 +373,17 @@
 			path = ShareExtension;
 			sourceTree = "<group>";
 		};
+		6ABF3C35C1441E739DA6FEAE /* Openings */ = {
+			isa = PBXGroup;
+			children = (
+				F1D725F6B56B97890676074B /* OpeningCourse.swift */,
+				5A6D5227F6DCF7C69EAEB8EC /* OpeningData.swift */,
+				510C9E894A74C34A587191EE /* OpeningPartner.swift */,
+				BA38E1A3E42CE3389B7328F8 /* OpeningViews.swift */,
+			);
+			path = Openings;
+			sourceTree = "<group>";
+		};
 		78875D075B960C317A9AC4D9 /* Outpost */ = {
 			isa = PBXGroup;
 			children = (
@@ -330,6 +400,7 @@
 				7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */,
 				F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */,
 				D4A039FE2B15D79C9BA9B3AF /* Components.swift */,
+				EB7000594910A2F91229C0F6 /* Log.swift */,
 				73DFCC5F82A5CB3B9BB469BB /* Sounds.swift */,
 				4CB35E3E3B5CC86353527512 /* Theme.swift */,
 			);
@@ -363,6 +434,7 @@
 				070B03417DCCC650A4DE39C1 /* Learn */,
 				227A9D607AE8173BCA94D663 /* Model */,
 				4B47C5F0B9BEC6EFF66CF7D6 /* Onboarding */,
+				6ABF3C35C1441E739DA6FEAE /* Openings */,
 				9D4EF87710CB9048F05BBE1D /* Puzzles */,
 				79F3FA80B06F1C88C4BC81F7 /* Shared */,
 				FD14DDF7F1F850711D2677C8 /* Sparring */,
@@ -422,15 +494,16 @@
 			isa = PBXGroup;
 			children = (
 				05F5B46372BE583BCC7F2E41 /* MaiaEngine.swift */,
+				6CF139F2BAD8EDC018986B67 /* SparringSave.swift */,
 				79DF7605C8D3B07825A01420 /* SparringView.swift */,
 			);
 			path = Sparring;
 			sourceTree = "<group>";
 		};
-		"TEMP_08134E16-5C11-4C37-A971-9E6185BFB0E8" /* outpost */ = {
+		"TEMP_3A5A8571-E047-43FB-8ED7-35113F0137DD" /* outpost */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_6FB580E2-ED33-4F4C-82F7-7E4CFAA7D287" /* Signing.xcconfig */,
+				"TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */,
 			);
 			path = outpost;
 			sourceTree = "<group>";
@@ -454,6 +527,24 @@
 			productName = ShareExtension;
 			productReference = 4F578D21B4AA9689EBD5980A /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		855F41373D49365908D355DC /* OutpostTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 88686DE300BBA1903D4A6BDB /* Build configuration list for PBXNativeTarget "OutpostTests" */;
+			buildPhases = (
+				2424B03D65989D2C1897E678 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				BCBF44AB4A33C28111723423 /* PBXTargetDependency */,
+			);
+			name = OutpostTests;
+			packageProductDependencies = (
+			);
+			productName = OutpostTests;
+			productReference = 5754A1437DE6005D5AFA35A0 /* OutpostTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		D454E1DF169BB9129734E565 /* Outpost */ = {
 			isa = PBXNativeTarget;
@@ -489,6 +580,9 @@
 					665B1C7600BBE3BAFC753022 = {
 						ProvisioningStyle = Automatic;
 					};
+					855F41373D49365908D355DC = {
+						ProvisioningStyle = Automatic;
+					};
 					D454E1DF169BB9129734E565 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -513,6 +607,7 @@
 			targets = (
 				D454E1DF169BB9129734E565 /* Outpost */,
 				665B1C7600BBE3BAFC753022 /* ShareExtension */,
+				855F41373D49365908D355DC /* OutpostTests */,
 			);
 		};
 /* End PBXProject section */
@@ -545,6 +640,7 @@
 				C5A0F5F9872856CA2810952D /* move.caf in Resources */,
 				C95E55DA92B09AF4BBFDAF65 /* nn-1111cefa1111.nnue in Resources */,
 				796C857243E8E694B46776E6 /* nn-37f18f62d772.nnue in Resources */,
+				DE811533E6CDA791F592EC92 /* openings.bin in Resources */,
 				127B96A97E73D8123DF5166F /* promotion.caf in Resources */,
 				91273CA39600DDCDEA3A39FE /* puzzles.json in Resources */,
 				E1EF98821864A19788F3468A /* solved.caf in Resources */,
@@ -556,6 +652,18 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2424B03D65989D2C1897E678 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				244DEFDDE488F447E47402C2 /* ChessTests.swift in Sources */,
+				BFE29B9C2BCFD78D6CF64444 /* Fixtures.swift in Sources */,
+				FEB2D0B931EF9A219887D3B5 /* OpeningTests.swift in Sources */,
+				9557662815ADFACFB0F7A681 /* ProgressTests.swift in Sources */,
+				3D70DBC3D27682DB2A86AF6B /* StorageTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		4C84356EF0BE81AA0F48A765 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -574,6 +682,7 @@
 				9FA31FED1BCA6456EC1F9F85 /* AppState.swift in Sources */,
 				F7C1CBB3AF14DF847D074E90 /* Appearance.swift in Sources */,
 				758DF8BCF2E68D323E77E43D /* AppearanceView.swift in Sources */,
+				3503C817E4954081AFCE28C6 /* AutoPractice.swift in Sources */,
 				44D69A01A1A5DFB9D318701F /* BoardModel.swift in Sources */,
 				C68919F31C165DE8D29663E3 /* BoardView.swift in Sources */,
 				DC9B972002C38338083C7A11 /* ChessComClient.swift in Sources */,
@@ -584,6 +693,7 @@
 				8FED6A26D5D1FDCCFFE37503 /* CoachInsightsView.swift in Sources */,
 				C311542F5AC124A2DA52920F /* Components.swift in Sources */,
 				4660619D115D7B634BE5746F /* Curriculum.swift in Sources */,
+				8222C59BA166134DC9CBFE31 /* DailyPlan.swift in Sources */,
 				B84DEFECCBE8B71D2CD3A47C /* GameAnalyzer.swift in Sources */,
 				A12FF8E4ED2D1FBE02077D83 /* GameModels.swift in Sources */,
 				0A485CF44771C7488480D702 /* GameReviewView.swift in Sources */,
@@ -591,20 +701,28 @@
 				807F7A76CFA9807EAB010EEA /* GamesView.swift in Sources */,
 				1E86B9159401FDFB950A9D46 /* LearnView.swift in Sources */,
 				6556E572D3A788AEB8A3B6B8 /* LessonFlowView.swift in Sources */,
+				0D390C976E2640893E64ECCB /* Log.swift in Sources */,
 				A0CA5B14A0F33C0F0338FDAE /* Maia2Rapid.mlpackage in Sources */,
 				EB2BE06E28B47347DB678AF6 /* MaiaEngine.swift in Sources */,
 				E2C86AEED829FC389AE249AE /* OnboardingView.swift in Sources */,
 				8F31B20D24A9ED7772FE0D3D /* OpeningBook.swift in Sources */,
+				C47748136FEC0C720B5E2DA1 /* OpeningCourse.swift in Sources */,
+				7E0719850C0648F7D2FFE539 /* OpeningData.swift in Sources */,
+				973D877FBFD233F4782841D4 /* OpeningPartner.swift in Sources */,
+				B63454AF2A5E6F0042DD6CF8 /* OpeningViews.swift in Sources */,
 				B1D53C3035AA97EA71568978 /* OutpostApp.swift in Sources */,
 				1182E0CE5FC485DF78958BCD /* Puzzle.swift in Sources */,
 				309831595CB1F146F2F1CC49 /* PuzzleController.swift in Sources */,
 				292363213B1FF9FE7D32FB7E /* PuzzleSessionView.swift in Sources */,
 				6111E07712BBE17AFD8D2E69 /* RulesLessonView.swift in Sources */,
+				0F7C0DC82D6666143ACABD30 /* SavedFile.swift in Sources */,
 				760AA39D91B83BF4EF2486DD /* Sounds.swift in Sources */,
+				A24E2A20E800DD95BB6B322E /* SparringSave.swift in Sources */,
 				A5B1AE76C8AF5961A82DB56D /* SparringView.swift in Sources */,
 				0B8A802D355721090B8728E7 /* StockfishService.swift in Sources */,
 				A39BAF7EC9378CC95F97B505 /* Store.swift in Sources */,
 				E758CC90E84DB2F1B06DEE1A /* Theme.swift in Sources */,
+				2077E892B0D6F38C7CA70074 /* TodayCard.swift in Sources */,
 				264B5024D0258ADCE668CF49 /* TrainView.swift in Sources */,
 				B407467C9A0F6E3B9E57F27F /* YouView.swift in Sources */,
 			);
@@ -613,6 +731,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		BCBF44AB4A33C28111723423 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D454E1DF169BB9129734E565 /* Outpost */;
+			targetProxy = 73082CC11758DA4899892B9B /* PBXContainerItemProxy */;
+		};
 		E3848796269FF61207D59A6F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 665B1C7600BBE3BAFC753022 /* ShareExtension */;
@@ -623,7 +746,7 @@
 /* Begin XCBuildConfiguration section */
 		1DAACAEAAF016A379FBF2D77 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_6FB580E2-ED33-4F4C-82F7-7E4CFAA7D287" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -681,6 +804,23 @@
 			};
 			name = Release;
 		};
+		230D47F23CF3497A29C26CF4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hiteshrohira.outpost.OutpostTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Outpost.app/Outpost";
+			};
+			name = Release;
+		};
 		469A38C7863D3493767D9A2C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -715,6 +855,23 @@
 			};
 			name = Debug;
 		};
+		69C29AADB1181326B46D995F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.hiteshrohira.outpost.OutpostTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Outpost.app/Outpost";
+			};
+			name = Debug;
+		};
 		6E282FE0353CE6F05F4F7FCE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -735,7 +892,7 @@
 		};
 		A7663EA9377D9C4A3DA78733 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_6FB580E2-ED33-4F4C-82F7-7E4CFAA7D287" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -833,6 +990,15 @@
 			buildConfigurations = (
 				469A38C7863D3493767D9A2C /* Debug */,
 				6E282FE0353CE6F05F4F7FCE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		88686DE300BBA1903D4A6BDB /* Build configuration list for PBXNativeTarget "OutpostTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				69C29AADB1181326B46D995F /* Debug */,
+				230D47F23CF3497A29C26CF4 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

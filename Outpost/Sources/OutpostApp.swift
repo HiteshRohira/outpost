@@ -3,38 +3,53 @@ import SwiftUI
 @main
 struct OutpostApp: App {
     @StateObject private var store: Store
-    @StateObject private var games = GamesStore()
+    @StateObject private var games: GamesStore
     @Environment(\.scenePhase) private var scenePhase
+    /// Unit tests run inside the app. It stays out of their way: no saved data, no fetching, no engine work.
+    private static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     init() {
+        HangWatch.shared.start()
         PuzzleBank.shared.load()
-        _store = StateObject(wrappedValue: Store())
+        _store = StateObject(wrappedValue: Store(inMemory: Self.isTesting))
+        _games = StateObject(wrappedValue: GamesStore(inMemory: Self.isTesting))
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(store)
-                .environmentObject(games)
-                .tint(Theme.accent)
-                .onChange(of: scenePhase) { _, phase in
-                    switch phase {
-                    case .active:
-                        Task {
-                            // A chess.com profile shared into the app sets the username.
-                            if let u = await ShareInbox.takeProfile(), u.lowercased() != store.state.settings.username.lowercased() {
-                                store.state.settings.username = u
-                                Haptics.success()
-                            }
-                            games.onForeground(username: store.state.settings.username)
-                        }
-                    case .background:
-                        store.flush()
-                        games.flush()
-                    default: break
-                    }
-                }
+            if Self.isTesting { Color.clear } else { app }
         }
+    }
+
+    private var app: some View {
+        RootView()
+            .environmentObject(store)
+            .environmentObject(games)
+            .tint(Theme.accent)
+            .onChange(of: scenePhase) { _, phase in
+                switch phase {
+                case .active:
+                    store.reloadIfNeeded()
+                    games.reloadIfNeeded()
+                    games.settleFinishedGame()
+                    games.onAnalyzed = { store.gameAnalyzed($0) }
+                    games.onRefreshed = { AutoPractice.run(store: store, games: games) }
+                    Task {
+                        // A chess.com profile shared into the app sets the username.
+                        if let u = await ShareInbox.takeProfile(), u.lowercased() != store.state.settings.username.lowercased() {
+                            store.state.settings.username = u
+                            Haptics.success()
+                        }
+                        games.onForeground(username: store.state.settings.username) {
+                            AutoPractice.run(store: store, games: games)
+                        }
+                    }
+                case .background:
+                    store.flush()
+                    games.flush()
+                default: break
+                }
+            }
     }
 }
 
@@ -107,6 +122,11 @@ struct MainTabs: View {
             }
         }
         .animation(.spring(duration: 0.45), value: games.banner?.gameId)
+        // Fetch as soon as a username is set, not only once Games is opened.
+        .task(id: store.state.settings.username) {
+            await games.refreshIfStale(username: store.state.settings.username)
+            AutoPractice.run(store: store, games: games)
+        }
     }
 }
 

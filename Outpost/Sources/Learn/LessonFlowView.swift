@@ -110,7 +110,11 @@ struct LessonFlowView: View {
         lastAdvance = Date()
         Haptics.tap()
         if step + 1 < steps.count {
-            if steps[step + 1] == .done { store.completeLesson(unit) }
+            if steps[step + 1] == .done {
+                store.completeLesson(unit)
+                // These were just shown with their answers; practice should start with fresh ones.
+                store.markSeen(examples.prefix(unit.cards.count) + [workedPuzzle].compactMap { $0 })
+            }
             withAnimation(.smooth(duration: 0.35)) { step += 1 }
         }
     }
@@ -132,6 +136,7 @@ struct LessonFlowView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.top, 14)
+                        .padding(.bottom, 4)
                     PuzzleScreen(controller: guidedControllers[i],
                                  item: MixItem(id: guidedControllers[i].puzzle.id, puzzle: guidedControllers[i].puzzle, context: .guided(unit.id)),
                                  position: i, total: guidedControllers.count, outcome: nil,

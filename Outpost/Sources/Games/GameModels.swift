@@ -56,6 +56,11 @@ struct ChessGame: Codable, Hashable, Identifiable {
     var userColorKnown: Bool
     var source: Source
     var analysis: GameAnalysis?
+    /// Set for sparring games played as part of an opening course.
+    var course: String? = nil
+    var courseLevel: Int? = nil
+    /// Set when the game was picked up from an earlier position: the first half-move played this time.
+    var fromPly: Int? = nil
 
     var user: GamePlayer { userColor == .white ? white : black }
     var opponent: GamePlayer { userColor == .white ? black : white }
@@ -92,12 +97,30 @@ struct ChessGame: Codable, Hashable, Identifiable {
         }
     }
 
-    /// Parsed once per call; cheap enough for a review screen, cached by the view.
-    var parsed: PGNGame? { PGNGame.parse(pgn) }
+    /// The parsed PGN, remembered so screens that redraw often don't parse the same game again.
+    var parsed: PGNGame? { ParsedPGNCache.game(for: pgn) }
 
     var userAccuracy: Double? {
         guard let a = analysis else { return nil }
         return userColor == .white ? a.whiteAccuracy : a.blackAccuracy
+    }
+}
+
+/// Keeps recently parsed games in memory, including the ones that failed to parse.
+private enum ParsedPGNCache {
+    private final class Box { let game: PGNGame?; init(_ g: PGNGame?) { game = g } }
+    private static let cache: NSCache<NSString, Box> = {
+        let c = NSCache<NSString, Box>()
+        c.countLimit = 200
+        return c
+    }()
+
+    static func game(for pgn: String) -> PGNGame? {
+        let key = pgn as NSString
+        if let hit = cache.object(forKey: key) { return hit.game }
+        let parsed = PGNGame.parse(pgn)
+        cache.setObject(Box(parsed), forKey: key)
+        return parsed
     }
 }
 
@@ -296,6 +319,9 @@ extension ChessGame {
         source = (try? c.decode(Source.self, forKey: .source)) ?? .pasted
         // A bad cached analysis just means analyzing again.
         analysis = try? c.decodeIfPresent(GameAnalysis.self, forKey: .analysis)
+        course = try? c.decodeIfPresent(String.self, forKey: .course)
+        courseLevel = try? c.decodeIfPresent(Int.self, forKey: .courseLevel)
+        fromPly = try? c.decodeIfPresent(Int.self, forKey: .fromPly)
     }
 }
 

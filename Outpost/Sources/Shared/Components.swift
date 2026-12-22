@@ -135,6 +135,17 @@ struct UnitIcon: View {
     }
 }
 
+/// Stat tiles side by side, or stacked when the text size is too large to fit three across.
+struct TileRow<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout { content() }
+    }
+}
+
 struct StatTile: View {
     let value: String
     let label: String
@@ -146,6 +157,8 @@ struct StatTile: View {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).foregroundStyle(tint).font(.subheadline) }
                 Text(value).font(.title3.bold().monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .contentTransition(.numericText())
             }
             Text(label).font(.caption).foregroundStyle(.secondary)
@@ -173,7 +186,7 @@ struct RowCard<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
                 if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
                 }
             }
             Spacer(minLength: 8)

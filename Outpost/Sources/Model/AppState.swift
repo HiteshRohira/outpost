@@ -187,6 +187,8 @@ struct Settings: Codable, Hashable {
     var analysisLevel: AnalysisLevel = .balanced
     /// Measured Stockfish depth-12 speed in milliseconds per move on this device.
     var benchmarkMsPerMove: Double? = nil
+    /// Analyze new games by themselves and turn the mistakes into practice.
+    var autoPractice = true
 
     init() {}
 
@@ -198,6 +200,7 @@ struct Settings: Codable, Hashable {
         sounds = (try? c.decodeIfPresent(Bool.self, forKey: .sounds)) ?? true
         analysisLevel = (try? c.decodeIfPresent(AnalysisLevel.self, forKey: .analysisLevel)) ?? .balanced
         benchmarkMsPerMove = try? c.decodeIfPresent(Double.self, forKey: .benchmarkMsPerMove)
+        autoPractice = (try? c.decodeIfPresent(Bool.self, forKey: .autoPractice)) ?? true
     }
 }
 
@@ -220,6 +223,19 @@ struct AppState: Codable {
     var settings = Settings()
     var drillsDone: Set<String> = []
     var puzzleLog: [String: Int] = [:]
+    /// Parts of today's plan that are done (`DailyPlan.Kind`), for the day in `planDay`.
+    var planDay = ""
+    var planDone: Set<String> = []
+    /// Positions added from games without being asked, for the day in `autoAddedDay`.
+    var autoAddedDay = ""
+    var autoAdded = 0
+    /// Game positions the user took out of practice, so analyzing again doesn't bring them back.
+    var removedPersonal: Set<String> = []
+    /// The game whose review was opened last, so Today doesn't suggest it again.
+    var lastReviewed: String?
+    /// Opening course id → progress.
+    var courses: [String: CourseProgress] = [:]
+    var activeCourse: String?
 
     init() {}
 
@@ -245,6 +261,14 @@ struct AppState: Codable {
         settings = v(.settings, base.settings)
         drillsDone = v(.drillsDone, base.drillsDone)
         puzzleLog = v(.puzzleLog, base.puzzleLog)
+        planDay = v(.planDay, base.planDay)
+        planDone = v(.planDone, base.planDone)
+        autoAddedDay = v(.autoAddedDay, base.autoAddedDay)
+        autoAdded = v(.autoAdded, base.autoAdded)
+        removedPersonal = v(.removedPersonal, base.removedPersonal)
+        lastReviewed = v(.lastReviewed, base.lastReviewed)
+        courses = v(.courses, base.courses)
+        activeCourse = v(.activeCourse, base.activeCourse)
     }
 }
 

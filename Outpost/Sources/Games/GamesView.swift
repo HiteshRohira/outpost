@@ -10,7 +10,7 @@ struct GamesView: View {
     private var username: String { store.state.settings.username.trimmingCharacters(in: .whitespaces) }
     private var list: [ChessGame] { games.visibleGames(username: username) }
     private var profile: CoachProfile {
-        CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating))
+        CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
 
     var body: some View {
@@ -62,6 +62,8 @@ struct GamesView: View {
                         }
                     }
                 }
+                // Fill the width even when only the spinner shows, or the background shrinks to a strip.
+                .frame(maxWidth: .infinity)
                 .padding(16)
                 .animation(.smooth(duration: 0.3), value: list.map(\.id))
             }
@@ -78,7 +80,7 @@ struct GamesView: View {
                 if id == CoachInsightsView.routeId {
                     CoachInsightsView()
                 } else {
-                    GameReviewView(gameId: id)
+                    GameReviewView(gameId: id).id(id)
                 }
             }
             .sheet(isPresented: $showPaste) {
@@ -105,7 +107,11 @@ struct GamesView: View {
         }
         guard let id = router.openGameId else { return }
         router.openGameId = nil
-        guard games.game(id) != nil else { return }
+        guard games.game(id) != nil else {
+            Log.nav.error("Asked to open \(id, privacy: .public) but it isn't in the store")
+            return
+        }
+        Log.nav.info("Opening review \(id, privacy: .public) (stack had \(path.count))")
         path = [id]
     }
 }
@@ -130,7 +136,7 @@ private struct GameRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let r = game.opponent.rating {
-                        Text("\(r)").font(.subheadline).foregroundStyle(.secondary)
+                        Text(verbatim: "\(r)").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
                 HStack(spacing: 6) {

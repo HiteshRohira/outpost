@@ -59,6 +59,7 @@ enum RuleDrills {
 struct RulesLessonView: View {
     let unit: Unit
     var onClose: () -> Void
+    var onNext: (LearnFlow) -> Void
     @EnvironmentObject private var store: Store
     @State private var step = 0  // 0 intro, 1...n drills, n+1 done
     @State private var lastAdvance = Date.distantPast
@@ -129,9 +130,14 @@ struct RulesLessonView: View {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 76)).foregroundStyle(Theme.accent)
                 .symbolEffect(.bounce, value: step)
             Text("You know the rules").font(.system(.title, design: .rounded).bold())
-            Text("Next: your first checkmates.").foregroundStyle(.secondary)
+            if store.nextUnit?.id == "mateIn1" { Text("Next: your first checkmates.").foregroundStyle(.secondary) }
             Spacer()
-            Button("Done", action: onClose).buttonStyle(PrimaryButtonStyle())
+            VStack(spacing: 10) {
+                if let next = store.nextStep(after: .testOut(unit)) {
+                    Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
+                }
+                Button("Done", action: onClose).buttonStyle(SecondaryButtonStyle())
+            }
         }
         .padding(16)
         .onAppear { Haptics.success() }

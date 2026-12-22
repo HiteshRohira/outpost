@@ -21,18 +21,11 @@ struct TrainView: View {
     @EnvironmentObject private var router: Router
     @EnvironmentObject private var games: GamesStore
     @State private var session: TrainSession?
-    @State private var showSparring = false
-
-    /// Latest chess.com rating (rapid first), used to pitch the sparring partner at the user's level.
-    private var chessComRating: Int? {
-        let mine = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
-            .filter { $0.source == .chesscom && $0.userColorKnown }
-        return (mine.first { $0.timeClass == "rapid" } ?? mine.first)?.user.rating
-    }
+    @State private var sparring: SparringEntry?
 
     private var coachProfile: CoachProfile {
         let username = store.state.settings.username.trimmingCharacters(in: .whitespaces)
-        return CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating))
+        return CoachInsightsEngine.build(from: games.visibleGames(username: username), userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
 
     var body: some View {
@@ -48,7 +41,7 @@ struct TrainView: View {
                         DailyMixCard { session = .mix(store.buildMix(count: max(4, 12 - store.mixDoneToday))) }
                     }
 
-                    HStack(spacing: 10) {
+                    TileRow {
                         StatTile(value: "\(Int(store.state.rating.rounded()))", label: "Puzzle rating", symbol: "chart.line.uptrend.xyaxis")
                         StatTile(value: "\(store.streak)", label: store.streak == 1 ? "Day streak" : "Day streak", symbol: "flame.fill", tint: .orange)
                         StatTile(value: "\(store.solvedToday)", label: "Today", symbol: "checkmark.circle.fill", tint: Theme.success)
@@ -56,14 +49,7 @@ struct TrainView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeader(title: "Play")
-                        Button {
-                            Haptics.tap()
-                            showSparring = true
-                        } label: {
-                            RowCard(symbol: "person.2.fill", title: "Sparring",
-                                    subtitle: "A full game against a human-like partner at your level")
-                        }
-                        .buttonStyle(PressableStyle())
+                        SparringRow { sparring = .setup }
                     }
 
                     let coach = coachProfile
@@ -83,7 +69,7 @@ struct TrainView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "Weak spots")
                             ForEach(weak) { u in
-                                RowCard(symbol: u.symbol, tint: Theme.warning, title: u.title, subtitle: "Slipped on a check-up") {
+                                RowCard(symbol: u.symbol, tint: Theme.warning, title: u.title, subtitle: "Slipped recently") {
                                     Button("Fix it") { session = .weak(u) }
                                         .font(.subheadline.bold())
                                         .buttonStyle(.borderedProminent)
@@ -119,26 +105,16 @@ struct TrainView: View {
             }
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Train")
-            .sheet(isPresented: $showSparring) {
-                SparringSetupView(suggestedRating: chessComRating) { game in
-                    games.addLocalGame(game)
-                    showSparring = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                        router.tab = .games
-                        router.openGameId = game.id
-                    }
-                }
-                .environmentObject(store)
-            }
+            .sparringSheet($sparring)
         }
         .fullScreenCover(item: $session) { s in
             switch s {
             case .mix(let items):
-                PuzzleSessionView(source: .list(items, title: "Daily mix")) { session = nil }
+                PuzzleSessionView(source: .list(items, title: SessionSource.mixTitle), onClose: { session = nil }, onNext: go)
             case .weak(let u):
-                PuzzleSessionView(source: .practice(u, count: 10)) { session = nil }
+                PuzzleSessionView(source: .practice(u, count: 10), onClose: { session = nil }, onNext: go)
             case .personal(let items):
-                PuzzleSessionView(source: .list(items, title: "From your games")) { session = nil }
+                PuzzleSessionView(source: .list(items, title: "From your games"), onClose: { session = nil }, onNext: go)
             case .coach(let c):
                 CoachSessionView(session: c) { next in
                     session = nil
@@ -148,6 +124,11 @@ struct TrainView: View {
                 }
             }
         }
+    }
+
+    private func go(_ next: LearnFlow) {
+        session = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { session = .coach(.learn(next)) }
     }
 
     private func personalItems() -> [MixItem] {
@@ -182,6 +163,7 @@ struct DailyMixCard: View {
                         Image(systemName: "checkmark").font(.title3.bold()).foregroundStyle(Theme.gold)
                     } else {
                         Text("\(done)/12").font(.caption.bold().monospacedDigit())
+                            .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 8)
                     }
                 }
                 .frame(width: 58, height: 58)

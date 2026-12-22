@@ -64,6 +64,7 @@ actor StockfishService {
     }
 
     private func boot() async -> Bool {
+        Log.engine.info("Stockfish starting")
         let e = Engine(type: .stockfish)
         engine = e
         await e.start(coreCount: 3, multipv: 1)
@@ -72,9 +73,9 @@ actor StockfishService {
         while await !e.isRunning {
             try? await Task.sleep(for: .milliseconds(50))
             waited += 50
-            if waited > 15_000 { return false }
+            if waited > 15_000 { Log.engine.error("Stockfish didn't start within 15 s"); return false }
         }
-        guard let stream = await e.responseStream else { return false }
+        guard let stream = await e.responseStream else { Log.engine.error("Stockfish has no response stream"); return false }
         listener = Task { [weak self] in
             for await r in stream {
                 await self?.handle(r)
@@ -85,6 +86,7 @@ actor StockfishService {
         await e.send(command: .setoption(id: "Hash", value: "32"))
         await waitReady(e)
         ready = true
+        Log.engine.info("Stockfish ready after \(waited) ms")
         return true
     }
 
@@ -264,6 +266,7 @@ actor StockfishService {
 
     private func timeout(_ id: Int) async {
         guard let s = search, s.id == id, !s.finished else { return }
+        Log.engine.error("Search \(id) timed out (go sent: \(s.sentGo), lines: \(s.lines.count))")
         if s.sentGo { await engine?.send(command: .stop) }
         try? await Task.sleep(for: .milliseconds(200))
         finish(id)

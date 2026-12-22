@@ -113,16 +113,16 @@ final class Store: ObservableObject {
     @Published var state = AppState()
     private var bag = Set<AnyCancellable>()
     private let url: URL
+    /// False while the saved file exists but can't be opened, so a fresh state never replaces it.
+    private(set) var canSave = true
     var now: () -> Date = Date.init
 
-    init(inMemory: Bool = false) {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    init(inMemory: Bool = false, directory: URL? = nil) {
+        let dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent("state.json")
         guard !inMemory else { return }
-        if let data = try? Data(contentsOf: url), let s = try? JSONDecoder().decode(AppState.self, from: data) {
-            state = s
-        }
+        load()
         Haptics.enabled = state.settings.haptics
         Sounds.enabled = state.settings.sounds
         Sounds.prepare()
@@ -132,9 +132,23 @@ final class Store: ObservableObject {
             .store(in: &bag)
     }
 
+    private func load() {
+        switch SavedFile.read(AppState.self, at: url) {
+        case .loaded(let s): state = s; canSave = true
+        case .missing, .setAside: canSave = true
+        case .unavailable: canSave = false
+        }
+    }
+
+    /// Tries again if the saved file couldn't be opened at launch (e.g. before the first unlock).
+    func reloadIfNeeded() {
+        if !canSave { load() }
+    }
+
     private static let saveQueue = DispatchQueue(label: "outpost.state-save")
 
     private func save(_ s: AppState) {
+        guard canSave else { return }
         let url = url
         // Serial queue: saves land in order, never an older snapshot over a newer one.
         Self.saveQueue.async {
@@ -144,6 +158,7 @@ final class Store: ObservableObject {
 
     /// Writes synchronously (called when the app goes to the background).
     func flush() {
+        guard canSave else { return }
         let s = state, url = url
         Self.saveQueue.sync {
             if let data = try? JSONEncoder().encode(s) { try? data.write(to: url, options: .atomic) }
@@ -207,8 +222,11 @@ final class Store: ObservableObject {
             if unit.isRulesUnit { up.level = max(up.level, 3); up.reachedL3 = up.reachedL3 ?? now() }
             else { up.level = max(up.level, 1) }
         }
+        // A lesson can be opened early, from a game review or a failed test-out. Once learned, it's part of your path.
+        state.unlocked.insert(unit.id)
         if unit.isRulesUnit { unlockAfter(unit) }
         logActivity()
+        markPlan(.learn)
     }
 
     private func unlockAfter(_ unit: Unit) {
@@ -296,9 +314,13 @@ final class Store: ObservableObject {
     func buildMix(count: Int = 12) -> [MixItem] {
         var items: [MixItem] = []
         var used = Set<String>()
-        for r in dueReviews() where items.count < count / 2 {
+        // The newest positions from your own games first, but never so many that other reviews are squeezed out.
+        let due = dueReviews()
+        let own = Set(state.personal.map(\.id))
+        let newest = due.filter { own.contains($0.puzzleId) }.suffix(count / 4).reversed()
+        for r in newest + due where items.count < count / 2 {
             if let p = puzzleForId(r.puzzleId), used.insert(p.id).inserted {
-                items.append(MixItem(puzzle: p, context: state.personal.contains(where: { $0.id == p.id }) ? .personal : .review))
+                items.append(MixItem(puzzle: p, context: own.contains(p.id) ? .personal : .review))
             }
         }
         var checks: [MixItem] = []
@@ -339,12 +361,15 @@ final class Store: ObservableObject {
         return Array(items.prefix(count))
     }
 
+    static let mixGoal = 12
+
     var mixDoneToday: Int { state.mixDay == Self.dayKey(now()) ? state.mixDone : 0 }
 
     func noteMixProgress() {
         let key = Self.dayKey(now())
         if state.mixDay != key { state.mixDay = key; state.mixDone = 0 }
         state.mixDone += 1
+        if state.mixDone >= Self.mixGoal { markPlan(.fresh) }
     }
 
     // MARK: Recording results
@@ -430,6 +455,11 @@ final class Store: ObservableObject {
         return out
     }
 
+    /// Keeps puzzles already shown elsewhere (e.g. as lesson examples) out of practice picks.
+    func markSeen(_ puzzles: some Sequence<Puzzle>) {
+        state.seen.formUnion(puzzles.map(\.id))
+    }
+
     private func scheduleReview(_ id: String, at t: Date) {
         state.reviews[id] = ReviewItem(puzzleId: id, stage: 0, due: t.addingTimeInterval(Mastery.reviewIntervals[0] * 86400))
     }
@@ -462,15 +492,46 @@ final class Store: ObservableObject {
 
     // MARK: Personal puzzles
 
-    func addPersonal(_ p: Puzzle, gameId: String) {
+    func addPersonal(_ p: Puzzle, gameId: String, due: Date? = nil) {
         guard !state.personal.contains(where: { $0.id == p.id }) else { return }
         state.personal.insert(p, at: 0)
         state.personalSource[p.id] = gameId
         // Due right away so it appears in the next mix.
-        state.reviews[p.id] = ReviewItem(puzzleId: p.id, stage: 0, due: now())
+        state.reviews[p.id] = ReviewItem(puzzleId: p.id, stage: 0, due: min(due ?? now(), now()))
+        state.removedPersonal.remove(p.id)
     }
 
     func hasPersonal(_ id: String) -> Bool { state.personal.contains { $0.id == id } }
+
+    /// Takes a position back out of practice for good.
+    func removePersonal(_ id: String) {
+        state.personal.removeAll { $0.id == id }
+        state.personalSource[id] = nil
+        state.reviews[id] = nil
+        state.removedPersonal.insert(id)
+    }
+
+    /// Drops everything saved from one game (its side was wrong, so the puzzles are too).
+    func forgetPersonal(gameId: String) {
+        for (id, source) in state.personalSource where source == gameId {
+            state.personal.removeAll { $0.id == id }
+            state.personalSource[id] = nil
+            state.reviews[id] = nil
+        }
+    }
+
+    // MARK: Today
+
+    var planDoneToday: Set<DailyPlan.Kind> {
+        guard state.planDay == Self.dayKey(now()) else { return [] }
+        return Set(state.planDone.compactMap(DailyPlan.Kind.init(rawValue:)))
+    }
+
+    func markPlan(_ kind: DailyPlan.Kind) {
+        let key = Self.dayKey(now())
+        if state.planDay != key { state.planDay = key; state.planDone = [] }
+        state.planDone.insert(kind.rawValue)
+    }
 
     // MARK: Settings
 

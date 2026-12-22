@@ -516,6 +516,8 @@ struct Position: Hashable {
         let clean = raw.replacingOccurrences(of: "0-0-0", with: "O-O-O")
             .replacingOccurrences(of: "0-0", with: "O-O")
             .trimmingCharacters(in: CharacterSet(charactersIn: "+#!?"))
+        if let m = quickMove(fromCleanSAN: clean) { return m }
+        // Slow path for unusual notation: spells out every legal move to compare.
         let strip: (String) -> String = { $0.trimmingCharacters(in: CharacterSet(charactersIn: "+#!?")) }
         let candidates = legalMoves
         if let exact = candidates.first(where: { strip(san($0)) == clean }) { return exact }
@@ -530,6 +532,47 @@ struct Position: Hashable {
         let matches = candidates.filter { m in
             guard self[m.from]?.kind == kind, m.to == to else { return false }
             return hint.isEmpty || m.from.name == hint || m.from.fileName == hint || String(m.from.rank + 1) == hint
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// Reads well-formed SAN directly: finds the moves that fit the piece, target and hint, then checks
+    /// only those for legality. Returns nil when the text is unusual or fits more than one move.
+    private func quickMove(fromCleanSAN clean: String) -> Move? {
+        func legal(_ m: Move) -> Bool {
+            let next = applying(m)
+            guard let k = next.kingSquare(turn) else { return false }
+            return !next.isAttacked(k, by: turn.opposite)
+        }
+        if clean == "O-O" || clean == "O-O-O" {
+            let file = clean == "O-O" ? 6 : 2
+            return pseudoMoves().first { isCastling($0) && $0.to.file == file && legal($0) }
+        }
+        var chars = Array(clean)
+        var kind = PieceKind.pawn
+        if let c = chars.first, "KQRBN".contains(c) {
+            kind = PieceKind(rawValue: Character(c.lowercased()))!
+            chars.removeFirst()
+        }
+        var promotion: PieceKind?
+        if kind == .pawn, let c = chars.last, "QRBN".contains(c) {
+            promotion = PieceKind(rawValue: Character(c.lowercased()))
+            chars.removeLast()
+            if chars.last == "=" { chars.removeLast() }
+        }
+        guard chars.count >= 2, let to = Square(String(chars.suffix(2))) else { return nil }
+        chars.removeLast(2)
+        let captures = chars.last == "x"
+        if captures { chars.removeLast() }
+        // What's left says which piece moved: "", a file, a rank or a square. A pawn capture needs its file.
+        let hint = String(chars)
+        if kind == .pawn, captures != (hint.count == 1) { return nil }
+        let matches = pseudoMoves().filter { m in
+            guard m.to == to, m.promotion == promotion, self[m.from]?.kind == kind,
+                  !isCastling(m), isCapture(m) == captures else { return false }
+            guard hint.isEmpty || m.from.fileName == hint || String(m.from.rank + 1) == hint || m.from.name == hint
+            else { return false }
+            return legal(m)
         }
         return matches.count == 1 ? matches[0] : nil
     }
