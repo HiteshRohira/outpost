@@ -41,6 +41,7 @@ enum Theme {
     static let hint = Color(red: 0.07, green: 0.31, blue: 0.54)
     /// The move that went wrong.
     static let slip = Color(red: 0.75, green: 0.16, blue: 0.16)
+    static let star = Color(red: 0.88, green: 0.71, blue: 0.30)
 
     static let panelRadius: CGFloat = 12
     static let buttonRadius: CGFloat = 12

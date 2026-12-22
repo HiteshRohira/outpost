@@ -149,24 +149,6 @@ struct SectionHeader: View {
     }
 }
 
-/// Round icon used for units.
-struct UnitIcon: View {
-    let unit: Unit
-    let state: UnitState
-    var size: CGFloat = 52
-
-    var body: some View {
-        ZStack {
-            Circle().fill(state == .next ? Theme.accent : Theme.page)
-            Circle().strokeBorder(state == .available ? Theme.line : state == .done ? Theme.success : Theme.accent, lineWidth: 1.5)
-            Image(systemName: state == .done ? "checkmark" : unit.symbol)
-                .font(.system(size: size * 0.38, weight: .medium))
-                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.success : Theme.quiet)
-        }
-        .frame(width: size, height: size)
-    }
-}
-
 /// Stat tiles side by side, or stacked when the text size is too large to fit three across.
 struct TileRow<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize

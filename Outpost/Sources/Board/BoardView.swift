@@ -187,7 +187,7 @@ struct BoardView: View {
                 let c = center(s, sq: sq)
                 Image(systemName: "star.fill")
                     .font(.system(size: sq * (occupied ? 0.3 : 0.5)))
-                    .foregroundStyle(Theme.gold)
+                    .foregroundStyle(Theme.star)
                     .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                     .modifier(Pulsing(scale: 0.92...1.06))
                     .position(occupied ? CGPoint(x: c.x + sq * 0.3, y: c.y - sq * 0.3) : c)
