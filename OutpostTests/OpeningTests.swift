@@ -289,6 +289,8 @@ final class OpeningTests: XCTestCase {
         // Black's 2...f6 hands White a lot; 3. a3 gives it back; 4. g4 loses more.
         g.analysis = Fixtures.analysis(pgn, cps: [20, 20, 20, 0, 150, 0, 0, -400, -400],
                                        best: ["d2d4", "d7d5", "c1f4", "g8f6", "c2c4", "b8c6", "e2e3", "e7e5", nil])
+        // Nobody gets as far as move 4 in this line, so it's only practice if it makes a fair puzzle.
+        for i in g.analysis!.keyMoments.indices { g.analysis!.keyMoments[i].lesson = MomentLesson(kind: .win, payoff: 1, prize: "a pawn") }
         return (g, pgn)
     }
 

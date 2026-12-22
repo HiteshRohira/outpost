@@ -524,19 +524,19 @@ final class Store: ObservableObject {
 
     /// Takes a position back out of practice for good.
     func removePersonal(_ id: String) {
+        dropPersonal(id)
+        state.removedPersonal.insert(id)
+    }
+
+    func dropPersonal(_ id: String) {
         state.personal.removeAll { $0.id == id }
         state.personalSource[id] = nil
         state.reviews[id] = nil
-        state.removedPersonal.insert(id)
     }
 
     /// Drops everything saved from one game (its side was wrong, so the puzzles are too).
     func forgetPersonal(gameId: String) {
-        for (id, source) in state.personalSource where source == gameId {
-            state.personal.removeAll { $0.id == id }
-            state.personalSource[id] = nil
-            state.reviews[id] = nil
-        }
+        for (id, source) in state.personalSource where source == gameId { dropPersonal(id) }
     }
 
     // MARK: Today

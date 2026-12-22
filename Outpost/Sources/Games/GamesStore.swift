@@ -158,7 +158,9 @@ final class GamesStore: ObservableObject {
             file = f
             // Keep anything that arrived while the file couldn't be opened.
             let known = Set(f.games.map(\.id))
-            games = (f.games + games.filter { !known.contains($0.id) }).sorted { $0.endTime > $1.endTime }
+            // An analysis from an older version of the app can't be used, so those games count as not read yet.
+            for i in file.games.indices where file.games[i].analysis?.version != GameAnalysis.currentVersion { file.games[i].analysis = nil }
+            games = (file.games + games.filter { !known.contains($0.id) }).sorted { $0.endTime > $1.endTime }
             client.etags = f.etags
             canSave = true
         case .missing, .setAside: canSave = true
@@ -318,7 +320,7 @@ final class GamesStore: ObservableObject {
         beginReviewAnalysis(id)
         Task {
             let result = await GameAnalyzer.analyze(moves: pgn.moves, positions: pgn.positions, userColor: g.userColor,
-                                                    fromPly: g.fromPly ?? 0, level: level) {
+                                                    fromPly: g.fromPly ?? 0, elo: g.lichessElo, level: level) {
                 [weak self] p in self?.soloProgress[id] = p
             }
             endReviewAnalysis(id)
@@ -424,6 +426,7 @@ final class GamesStore: ObservableObject {
                     positions: item.pgn.positions,
                     userColor: current.userColor,
                     fromPly: current.fromPly ?? 0,
+                    elo: current.lichessElo,
                     level: level,
                     // The game on your screen goes first.
                     gate: { [weak self] in

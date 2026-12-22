@@ -4364,7 +4364,7 @@ In an opening course each game has one of three styles:
 | Common | Whatever people at this rating usually play | 45% | 40% |
 | Strong | The best replies people really choose | 10% | 45% |
 
-Afterwards Stockfish checks how you came out of the first 10 moves. Coming out with 45% winning chances counts as good, or 40% in the Scandinavian, Pirc, King's Indian and Dutch, where White always gets a little more. Moves that gave up 10 or more points of winning chances, and partner mistakes you let go, become puzzles, and you can play on from there. You move up when you come out in good shape in 4 of your last 5 games and score at least half the points. The next partner is about 100 points stronger.
+Afterwards Stockfish checks how you came out of the first 10 moves. Coming out with 45% winning chances counts as good, or 40% in the Scandinavian, Pirc, King's Indian and Dutch, where White always gets a little more. Moves that gave up 10 or more points of winning chances, and partner mistakes you let go, become puzzles when people really reach that position or they make a [fair puzzle](puzzles.md), and you can play on from there. You move up when you come out in good shape in 4 of your last 5 games and score at least half the points. The next partner is about 100 points stronger.
 
 chess.com ratings are converted first, because Lichess ratings run higher: 1000 there is about 1430 here, and 1600 about 1865. One player can easily be 100 off either way.
 

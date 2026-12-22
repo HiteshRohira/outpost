@@ -222,7 +222,7 @@ Both use the shared puzzle session.
 
 ```mermaid
 flowchart TD
-    A["Puzzle appears, opponent moves"] --> B{"Person's move"}
+    A["Puzzle appears, opponent moves. From your own game: the last few moves play first"] --> B{"Person's move"}
     B -- "Right" --> C{"More moves?"}
     C -- "Yes" --> D["Opponent replies"]
     D --> B
@@ -235,7 +235,8 @@ flowchart TD
     H1 --> B
     B -- "Own-game puzzle, other move on last step" --> K["Stockfish checks it"]
     K -- "About as good" --> S
-    K -- "Worse" --> E
+    K -- "Worse" --> X["Their answer is played and explained, then both moves are taken back"]
+    X --> B
     S -- "Next" --> A
     S -- "Last one" --> R["Summary"]
     A -. "Close, nothing solved yet" .-> Z["Closed"]

@@ -12,6 +12,8 @@ final class GameAnalyzer: ObservableObject {
 
     nonisolated static let depth = 12
     nonisolated static let maxKeyMoments = 5
+    /// Mistakes looked at again. A few more than are shown, since some turn out to teach nothing.
+    nonisolated static let maxChecked = 7
 
     /// Analyzes `game`. Returns nil if cancelled or the engine failed.
     /// Bumped per run, so a cancelled run that unwinds late can't overwrite a newer run's state.
@@ -29,7 +31,7 @@ final class GameAnalyzer: ObservableObject {
         let startedAt = ContinuousClock.now
 
         let result = await Self.analyze(moves: pgn.moves, positions: pgn.positions, userColor: game.userColor,
-                                        fromPly: game.fromPly ?? 0, level: level) { [weak self] p in
+                                        fromPly: game.fromPly ?? 0, elo: game.lichessElo, level: level) { [weak self] p in
             guard let self, self.runId == myRun else { return }
             self.progress = p
             let elapsed = startedAt.duration(to: .now)
@@ -70,26 +72,19 @@ final class GameAnalyzer: ObservableObject {
     }
 
     /// `fromPly`: where the user took over; earlier moves are graded but never become key moments.
+    /// `elo`: about how strong the user is, on Lichess, to tell which moves they could be expected to find.
     /// `gate` is awaited before each position, so background work can step aside.
-    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
+    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0, elo: Int = 1400,
                         level: AnalysisLevel = .balanced,
                         gate: (@MainActor () async -> Void)? = nil,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
-        await analyze(moves: moves, positions: positions, userColor: userColor, fromPly: fromPly,
-                      depth: level.depth, maxMillis: level.maxMillisPerMove, gate: gate, progress: progress)
-    }
-
-    static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
-                        depth: Int = GameAnalyzer.depth,
-                        maxMillis: Int = AnalysisLevel.balanced.maxMillisPerMove,
-                        gate: (@MainActor () async -> Void)? = nil,
-                        progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
+        let depth = level.depth, maxMillis = level.maxMillisPerMove
         let engine = StockfishService.shared
         let n = positions.count
         var evals = [Eval](repeating: .level, count: n)
         var best = [String?](repeating: nil, count: n)
         var lines = [[String]](repeating: [], count: n)
-        let extraSteps = 3.0 // budget for the multipv pass
+        let extraSteps = Double(min(maxChecked, max(1, n / 20))) * 3 // the closer look at key moments
         let total = Double(n) + extraSteps
         var misses = 0
 
@@ -121,45 +116,73 @@ final class GameAnalyzer: ObservableObject {
             progress(Double(i + 1) / total)
         }
 
-        let graded = WinMath.grade(moves: moves, positions: positions, evals: evals, best: best)
-
         // Key moments: the user's worst mistakes and blunders.
-        var candidates: [(ply: Int, drop: Double)] = []
-        for (i, cls) in graded.classes.enumerated() where i >= fromPly && cls.isError && positions[i].turn == userColor && best[i] != nil {
-            let drop = evals[i].win(for: userColor) - evals[i + 1].win(for: userColor)
-            candidates.append((i, drop))
-        }
-        let picked = candidates.sorted { $0.drop > $1.drop }.prefix(maxKeyMoments).map(\.ply).sorted()
+        var graded = WinMath.grade(moves: moves, positions: positions, evals: evals, best: best)
+        func drop(_ ply: Int) -> Double { evals[ply].win(for: userColor) - evals[ply + 1].win(for: userColor) }
+        let picked = graded.classes.indices
+            .filter {
+                $0 >= fromPly && positions[$0].turn == userColor && best[$0] != nil && best[$0] != moves[$0].uci
+                    && (graded.classes[$0].isError || PuzzleChoice.pawnsLost(from: evals[$0], to: evals[$0 + 1], for: userColor) >= PuzzleChoice.bigLoss)
+            }
+            .sorted { drop($0) > drop($1) }.prefix(maxChecked).sorted()
 
-        let multipvMillis = min(12_000, Int(Double(maxMillis) * 1.4))
-        var moments: [KeyMoment] = []
+        // Look at each of them again, deeper: a puzzle with a wrong answer is worse than none.
+        let checkDepth = level.checkDepth, checkMillis = level.checkMillis
+        var checked: [(ply: Int, evidence: PuzzleChoice.Evidence)] = []
         for (k, ply) in picked.enumerated() {
+            await gate?()
             if Task.isCancelled { return nil }
-            let pos = positions[ply]
-            guard let bestUCI = best[ply], let bestMove = Move(uci: bestUCI) else { continue }
-            let mover = pos.turn
-            // Other first moves within ~50 cp are also accepted in the puzzle.
-            let multi = await engine.analyse(pos, depth: depth, multipv: 3, maxMillis: multipvMillis)
+            let pos = positions[ply], next = positions[ply + 1]
+            let multi = await engine.analyse(pos, depth: checkDepth, multipv: 3, maxMillis: checkMillis)
+            var after = EngineLine(eval: evals[ply + 1], pv: lines[ply + 1], depth: depth, multipv: 1)
+            if !next.legalMoves.isEmpty, let deeper = await engine.analyse(next, depth: checkDepth, maxMillis: checkMillis).first { after = deeper }
+            let threat = pos.isInCheck ? nil : await engine.analyse(pos.passing, depth: depth, maxMillis: maxMillis).first
             if Task.isCancelled { return nil }
-            let alts = alternatives(in: multi, position: pos, best: bestUCI, played: moves[ply].uci,
-                                    bestEval: multi.first?.eval ?? evals[ply])
-            let detected = MotifDetector.detect(position: pos, best: bestMove, mateIn: evals[ply].mate(for: mover),
-                                                winAfterBest: evals[ply].win(for: mover))
-            let reply = best[ply + 1].flatMap { Move(uci: $0) }
-            let refutation = MotifDetector.refutation(after: moves[ply], in: pos, reply: reply,
-                                                      replyMateIn: evals[ply + 1].mate(for: mover.opposite))
-            moments.append(KeyMoment(ply: ply, played: moves[ply].uci, best: bestUCI,
-                                     line: lines[ply].isEmpty ? [bestUCI] : lines[ply],
-                                     kind: graded.classes[ply], motif: detected.motif,
-                                     why: detected.motif == .generic && refutation != nil
-                                        ? "\(pos.san(bestMove)) stops their threat." : detected.why,
-                                     refutation: refutation, alternatives: alts))
-            progress((Double(n) + extraSteps * Double(k + 1) / Double(max(1, picked.count))) / total)
+            progress((Double(n) + extraSteps * Double(k + 1) / Double(picked.count)) / total)
+            guard let top = multi.first, let bestUCI = top.move else { continue }
+            evals[ply] = top.eval
+            best[ply] = bestUCI
+            lines[ply] = top.pv
+            evals[ply + 1] = after.eval
+            if let reply = after.move { best[ply + 1] = reply; lines[ply + 1] = after.pv }
+            let human = await MaiaEngine.shared.predict(pos, moverElo: elo + PuzzleChoice.stretch, opponentElo: elo + PuzzleChoice.stretch)
+            checked.append((ply, PuzzleChoice.Evidence(position: pos, played: moves[ply], lines: multi, after: after, threat: threat,
+                                                       human: human.map { Dictionary($0.moves.map { ($0.move, $0.probability) }, uniquingKeysWith: +) })))
         }
+        graded = WinMath.grade(moves: moves, positions: positions, evals: evals, best: best)
+
+        var moments: [KeyMoment] = []
+        // On a closer look some weren't mistakes after all.
+        for (ply, e) in checked {
+            let pos = e.position, mover = pos.turn, top = e.lines[0]
+            guard let bestUCI = top.move, let bestMove = Move(uci: bestUCI) else { continue }
+            let alts = alternatives(in: e.lines, position: pos, best: bestUCI, played: moves[ply].uci, bestEval: top.eval)
+            let detected = MotifDetector.detect(position: pos, best: bestMove, mateIn: top.eval.mate(for: mover), winAfterBest: top.eval.win(for: mover))
+            let lesson = PuzzleChoice.lesson(e)
+            guard lesson != nil || graded.classes[ply].isError else { continue }
+            moments.append(KeyMoment(ply: ply, played: moves[ply].uci, best: bestUCI, line: top.pv, kind: graded.classes[ply], motif: detected.motif,
+                                     why: detected.motif == .generic ? why(bestMove, e, lesson: lesson) ?? detected.why : detected.why,
+                                     refutation: LineReader.refutation(e.played, in: pos, answer: e.after), alternatives: alts, lesson: lesson))
+        }
+        // The ones that teach something first, then the biggest.
+        moments = moments.sorted { ($0.lesson != nil ? 1 : 0, drop($0.ply)) > ($1.lesson != nil ? 1 : 0, drop($1.ply)) }
+            .prefix(maxKeyMoments).sorted { $0.ply < $1.ply }
         progress(1)
 
         return GameAnalysis(depth: depth, evals: evals, best: best, classes: graded.classes,
                             accuracies: graded.accuracies, whiteAccuracy: graded.white,
                             blackAccuracy: graded.black, keyMoments: moments)
+    }
+
+    /// What the best move does, when it's more than "better".
+    private nonisolated static func why(_ best: Move, _ e: PuzzleChoice.Evidence, lesson: MomentLesson?) -> String? {
+        let p = e.position, san = p.san(best)
+        if lesson?.kind == .win, let prize = lesson?.prize { return "\(san) wins \(prize)." }
+        guard let threat = e.threat, let first = threat.move.flatMap({ Move(uci: $0) }),
+              let loss = PuzzleChoice.danger(in: threat, from: p.passing, to: p.turn),
+              // It may allow the threat and have something bigger in mind.
+              PuzzleChoice.danger(in: EngineLine(eval: e.lines[0].eval, pv: Array(e.lines[0].pv.dropFirst()), depth: 0, multipv: 1),
+                                  from: p.applying(best), to: p.turn, base: LineReader.balance(p, for: p.turn.opposite)) == nil else { return nil }
+        return "\(san) stops \(p.passing.san(first)), which \(loss.prize.map { "wins \($0)" } ?? "leads to mate")."
     }
 }

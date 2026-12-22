@@ -102,6 +102,12 @@ struct ChessGame: Codable, Hashable, Identifiable {
         }
     }
 
+    /// About how strong you are, on the Lichess scale Maia and the opening data use.
+    var lichessElo: Int {
+        if source == .sparring { return opponent.rating ?? user.rating ?? 1400 } // partners are picked to match you
+        return user.rating.map(SparringLevel.lichess(fromChessCom:)) ?? 1400
+    }
+
     /// The parsed PGN, remembered so screens that redraw often don't parse the same game again.
     var parsed: PGNGame? { ParsedPGNCache.game(for: pgn) }
 
@@ -285,10 +291,13 @@ struct KeyMoment: Codable, Hashable, Identifiable {
     let why: String
     let refutation: String?
     var alternatives: [String]
+    /// What it teaches. Nil when it wouldn't make a fair puzzle (see `PuzzleChoice`).
+    var lesson: MomentLesson? = nil
 }
 
 struct GameAnalysis: Codable, Hashable {
-    static let currentVersion = 1
+    /// 2: moments say whether they make a fair puzzle.
+    static let currentVersion = 2
 
     var version = GameAnalysis.currentVersion
     var depth: Int
@@ -349,6 +358,7 @@ extension KeyMoment {
         why = (try? c.decode(String.self, forKey: .why)) ?? ""
         refutation = try? c.decodeIfPresent(String.self, forKey: .refutation)
         alternatives = (try? c.decode([String].self, forKey: .alternatives)) ?? []
+        lesson = try? c.decodeIfPresent(MomentLesson.self, forKey: .lesson)
     }
 }
 

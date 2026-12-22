@@ -29,6 +29,7 @@ struct PuzzleSessionView: View {
     var onNext: ((LearnFlow) -> Void)? = nil
 
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @State private var items: [MixItem] = []
     @State private var index = 0
     @State private var controller: PuzzleController?
@@ -86,14 +87,8 @@ struct PuzzleSessionView: View {
     }
 
     private func questions(for item: MixItem) -> [String] {
-        if case .openingPractice = item.context {
-            return [
-                "Which move best develops a piece, secures your king, or fights for the center?",
-                "Look at your opponent's last move: what threat or weakness does it leave?"
-            ]
-        }
         let unit = item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit
-        if item.context.themeHidden || item.context == .personal {
+        if item.context.themeHidden {
             return ["What checks, captures and threats do you have?", unit?.questions.first ?? "Which enemy piece is weakest?"]
         }
         return unit?.questions ?? ["What checks, captures and threats do you have?", "Which enemy piece is least defended?"]
@@ -101,8 +96,9 @@ struct PuzzleSessionView: View {
 
     private func load(_ i: Int) {
         let item = items[i]
-        let c = PuzzleController(puzzle: item.puzzle, questions: questions(for: item),
-                                 acceptsEngineEquivalents: item.context.isFromUserGame)
+        let brief = item.context.isFromUserGame ? games.brief(for: item.puzzle) : nil
+        let c = PuzzleController(puzzle: item.puzzle, questions: brief?.hints ?? questions(for: item),
+                                 acceptsEngineEquivalents: item.context.isFromUserGame, lead: brief?.lead, playout: brief?.playout ?? [])
         c.onFinished = { score in
             let outcome = store.record(item.puzzle, context: item.context, score: score)
             if case .list(_, let title) = source, title == SessionSource.mixTitle { store.noteMixProgress() }
@@ -239,12 +235,21 @@ struct PuzzleScreen: View {
     private var sideRow: some View {
         HStack(spacing: 9) {
             SideDot(color: controller.solverColor)
-            Text("\(controller.solverColor.name) to move").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+            Text(leadingUp ? "How it got here" : "\(controller.solverColor.name) to move").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
+            if controller.canReplay {
+                Button { Haptics.tap(); controller.replayLead() } label: {
+                    Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                .accessibilityLabel("Show how it got here again")
+            }
             if let origin { Text(origin).font(.subheadline).foregroundStyle(Theme.pencil).lineLimit(1) }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
+
+    private var leadingUp: Bool { controller.phase == .setup && controller.lead != nil }
 
     private var origin: String? {
         if let corner { return corner }
@@ -276,25 +281,26 @@ struct PuzzleScreen: View {
                     Text("It'll come back for another try.").font(.subheadline).foregroundStyle(Theme.pencil)
                 }
             } else {
-                if controller.checking {
+                if leadingUp {
+                    Text(controller.leadMove ?? " ").font(.move(.title3)).foregroundStyle(Theme.pencil)
+                } else if controller.checking {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking that one…").font(.note(.body)).foregroundStyle(Theme.pencil) }
                 } else if controller.feedback == .wrong {
-                    Text("Not that one.").font(.note(.title3, .semibold)).foregroundStyle(Theme.failure)
+                    Text(controller.refusal ?? "Not that one.").font(.note(.title3, .semibold)).foregroundStyle(Theme.failure)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if controller.feedback == .correct {
                     Text("Yes. And now?").font(.note(.title3, .semibold)).foregroundStyle(Theme.accent)
                 } else if controller.coachText == nil {
                     Text(task ?? question).font(.note(.title3)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
-                if let coach = controller.coachText { CoachBubble(text: coach).id(controller.hintLevel) }
+                if !leadingUp, let coach = controller.coachText { CoachBubble(text: coach).id(controller.hintLevel) }
             }
         }
     }
 
     private var question: String {
-        guard item.context == .personal else { return "Find the best move." }
-        guard let played = games.played(in: item.puzzle.id), let p = item.puzzle.startPosition, p.isLegal(played)
-        else { return "What's the best move here?" }
-        return "You played \(p.san(played)) here. What was better?"
+        guard item.context.isFromUserGame else { return "Find the best move." }
+        return games.brief(for: item.puzzle)?.goal ?? "What's the best move here?"
     }
 
     private var resultTitle: String {
@@ -311,12 +317,12 @@ struct PuzzleScreen: View {
         if let e = controller.engineChoice, let p = item.puzzle.startPosition {
             out.append("Stockfish would play \(p.san(e)), but your move is about as strong.")
         }
-        if let moment = games.moment(for: item.puzzle.id) {
+        if let moment = games.moment(for: item.puzzle) {
             out.append(moment.why)
             if let r = moment.refutation { out.append(r) }
         } else if item.context == .personal || isOpeningPractice {
             if controller.engineChoice == nil, let p = item.puzzle.startPosition, let m = Move(uci: item.puzzle.moves[item.puzzle.firstSolverPly]) {
-                out.append("\(p.san(m)) keeps your opening on track.")
+                out.append(item.puzzle.id.hasPrefix("open-") || games.game(ofPuzzle: item.puzzle.id)?.course != nil ? "\(p.san(m)) is sound, and what people usually play here." : "\(p.san(m)) was better.")
             }
         } else {
             out.append(MoveDescriber.explain(item.puzzle))
@@ -330,6 +336,8 @@ struct PuzzleScreen: View {
     @ViewBuilder private var buttons: some View {
         if controller.phase == .solved {
             Button(nextTitle ?? (position + 1 >= total ? "Finish" : "Next"), action: onNext).buttonStyle(PrimaryButtonStyle())
+        } else if leadingUp {
+            Button("Skip to the puzzle") { controller.skipLead() }.buttonStyle(SecondaryButtonStyle())
         } else {
             HStack(spacing: 10) {
                 Button(hintTitle, systemImage: "lightbulb") { controller.advanceHint() }
@@ -351,25 +359,6 @@ struct PuzzleScreen: View {
         case 3: "Show the move"
         default: "Play the arrow"
         }
-    }
-}
-
-extension GamesStore {
-    /// The game and half-move behind a puzzle from one of your games. Ids are `game-<gameId>-<ply>`.
-    private func source(of puzzleId: String) -> (game: ChessGame, ply: Int)? {
-        guard puzzleId.hasPrefix("game-"), let dash = puzzleId.lastIndex(of: "-"), let ply = Int(puzzleId[puzzleId.index(after: dash)...]) else { return nil }
-        return game(String(puzzleId[puzzleId.index(puzzleId.startIndex, offsetBy: 5)..<dash])).map { ($0, ply) }
-    }
-
-    /// The analyzed moment behind a puzzle.
-    func moment(for puzzleId: String) -> KeyMoment? {
-        source(of: puzzleId).flatMap { s in s.game.analysis?.keyMoments.first { $0.ply == s.ply } }
-    }
-
-    /// What you played there.
-    func played(in puzzleId: String) -> Move? {
-        guard let s = source(of: puzzleId), let moves = s.game.parsed?.moves, moves.indices.contains(s.ply) else { return nil }
-        return moves[s.ply]
     }
 }
 

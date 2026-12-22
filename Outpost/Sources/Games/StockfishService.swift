@@ -229,9 +229,9 @@ actor StockfishService {
         let result = await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<[EngineLine], Never>) in
                 s.continuation = c
-                // Safety net if bestmove never arrives.
+                // Safety net if bestmove never arrives. The search itself stops at `maxMillis`.
                 s.timeoutTask = Task {
-                    try? await Task.sleep(for: .seconds(30))
+                    try? await Task.sleep(for: .milliseconds(maxMillis + 5_000))
                     guard !Task.isCancelled else { return }
                     await self.timeout(id)
                 }

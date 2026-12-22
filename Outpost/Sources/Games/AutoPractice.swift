@@ -18,10 +18,11 @@ enum AutoPractice {
     }
 
     /// Recent games still waiting for analysis, newest first.
-    static func pending(in games: [ChessGame], coursesOnly: Bool = false, skipping: Set<String> = [], now: Date = Date()) -> [ChessGame] {
+    /// `practiced`: games with saved positions. Those are read whatever their age, so the positions can be checked.
+    static func pending(in games: [ChessGame], coursesOnly: Bool = false, skipping: Set<String> = [], practiced: Set<String> = [], now: Date = Date()) -> [ChessGame] {
         Array(games.lazy.filter {
-            $0.analysis == nil && $0.userColorKnown && $0.source != .pasted && now.timeIntervalSince($0.endTime) < maxAge
-                && (!coursesOnly || $0.course != nil) && !skipping.contains($0.id)
+            $0.analysis == nil && $0.userColorKnown && !skipping.contains($0.id)
+                && (practiced.contains($0.id) || $0.source != .pasted && now.timeIntervalSince($0.endTime) < maxAge && (!coursesOnly || $0.course != nil))
         }
         .sorted { $0.endTime > $1.endTime }
         .prefix(gamesPerRun))
@@ -38,45 +39,53 @@ enum AutoPractice {
             store.addPractice(from: Array(list.lazy.filter { $0.analysis != nil && store.now().timeIntervalSince($0.endTime) < maxAge }.prefix(10)))
         }
         guard !games.isBatchAnalyzing, phoneIsReady else { return }
-        let waiting = pending(in: list, coursesOnly: !on, skipping: games.failedAnalyses)
+        let waiting = pending(in: list, coursesOnly: !on, skipping: games.failedAnalyses, practiced: Set(store.state.personalSource.values))
         guard !waiting.isEmpty else { return }
         games.startBatchAnalysis(from: waiting, level: store.state.settings.analysisLevel,
                                  benchmarkMsPerMove: store.state.settings.benchmarkMsPerMove, maxCount: gamesPerRun, quiet: true)
     }
 
     /// Mistakes worth practicing from one game, worst first.
-    static func puzzles(from game: ChessGame, rating: Int) -> [Puzzle] {
+    static func puzzles(from game: ChessGame, rating: Int) -> [Puzzle] { Array(fairPuzzles(from: game, rating: rating).prefix(perGame)) }
+
+    /// Every mistake in the game that makes a fair puzzle, worst first. Most games have a few at most, and some have none.
+    static func fairPuzzles(from game: ChessGame, rating: Int) -> [Puzzle] {
         guard let a = game.analysis, let pgn = game.parsed, a.fits(moves: pgn.moves) else { return [] }
         let positions = pgn.positions
         let from = game.fromPly ?? 0
         let drop = { (ply: Int) in a.evals[ply].win(for: game.userColor) - a.evals[ply + 1].win(for: game.userColor) }
-        var found: [(ply: Int, puzzle: Puzzle)] = a.keyMoments.filter { $0.ply >= from }.compactMap { m in
+        var found: [(ply: Int, puzzle: Puzzle)] = a.keyMoments.filter { $0.ply >= from && $0.lesson != nil }.compactMap { m in
             PersonalPuzzle.make(from: m, game: game, positions: positions, moves: pgn.moves, rating: rating).map { (m.ply, $0) }
         }
-        // In an opening course smaller slips count too: those first moves are what you're learning.
+        // In an opening course smaller slips count too, and quiet moves: those first moves are what you're learning.
         if let course = OpeningCourse.course(game.course),
            let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: positions, analysis: a,
                                         userColor: game.userColor, won: game.result == .win, fromPly: from) {
             for m in debrief.moments where !found.contains(where: { $0.ply == m.ply }) {
-                found.append((m.ply, openingPuzzle(m, game: game, positions: positions, moves: pgn.moves, rating: rating)))
+                if let p = openingPuzzle("game-\(game.id)-\(m.ply)", ply: m.ply, game: game, positions: positions, moves: pgn.moves, rating: rating) {
+                    found.append((m.ply, p))
+                }
             }
         }
-        return found.sorted { drop($0.ply) > drop($1.ply) }.prefix(perGame).map(\.puzzle)
+        return found.sorted { drop($0.ply) > drop($1.ply) }.map(\.puzzle)
     }
 
     /// Which half-move of its game a position came from. Personal puzzle ids are `game-<gameId>-<ply>`.
     static func ply(of p: Puzzle) -> Int? { p.id.split(separator: "-").last.flatMap { Int($0) } }
 
-    static func openingPuzzle(_ m: OpeningDebrief.Moment, game: ChessGame, positions: [Position], moves: [Move], rating: Int) -> Puzzle {
-        let id = "game-\(game.id)-\(m.ply)"
-        // Openings rarely have just one right move: accept every sound one.
-        let sound = OpeningData.shared?.entry(for: positions[m.ply])?.replies
-            .filter { $0.drop <= OpeningCourse.soundDrop && $0.move != m.best && $0.move != m.played }.map(\.move.uci) ?? []
-        guard m.ply > 0 else {
-            return Puzzle(id: id, fen: positions[0].fen, moves: [m.best.uci], rating: rating, themes: [], hasSetupMove: false, alternatives: sound)
+    /// An opening position people know. The answer is the sound move they play most, not the engine's favorite, and every
+    /// other sound one counts too. Nil when nobody gets here, or when what you played was fine.
+    static func openingPuzzle(_ id: String, ply: Int, game: ChessGame, positions: [Position], moves: [Move], rating: Int, evenIfFine: Bool = false) -> Puzzle? {
+        guard let entry = OpeningData.shared?.entry(for: positions[ply]) else { return nil }
+        let usual = entry.popularity(at: game.lichessElo, minimumGames: 0)?.map(\.reply) ?? entry.replies
+        let sound = usual.filter { $0.drop <= OpeningCourse.soundDrop }.map(\.move)
+        guard let answer = sound.first, evenIfFine || !sound.contains(moves[ply]) else { return nil }
+        let others = sound.dropFirst().map(\.uci)
+        guard ply > 0 else {
+            return Puzzle(id: id, fen: positions[0].fen, moves: [answer.uci], rating: rating, themes: [], hasSetupMove: false, alternatives: others)
         }
-        return Puzzle(id: id, fen: positions[m.ply - 1].fen, moves: [moves[m.ply - 1].uci, m.best.uci],
-                      rating: rating, themes: [], hasSetupMove: true, alternatives: sound)
+        return Puzzle(id: id, fen: positions[ply - 1].fen, moves: [moves[ply - 1].uci, answer.uci],
+                      rating: rating, themes: [], hasSetupMove: true, alternatives: others)
     }
 }
 
@@ -85,8 +94,22 @@ extension Store {
     func gameAnalyzed(_ game: ChessGame) {
         guard game.userColorKnown else { return }
         recordCourseGame(game)
+        refreshPersonal(from: game)
         if state.settings.autoPractice { addPractice(from: [game]) }
     }
+
+    /// A closer look can change what's worth practicing: positions already saved from this game are corrected, or dropped
+    /// when they don't make a fair puzzle after all.
+    private func refreshPersonal(from game: ChessGame) {
+        let saved = state.personalSource.filter { $0.value == game.id }.map(\.key)
+        guard !saved.isEmpty else { return }
+        let fair = Dictionary(AutoPractice.fairPuzzles(from: game, rating: puzzleRating).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for id in saved {
+            if let p = fair[id], let i = state.personal.firstIndex(where: { $0.id == id }) { state.personal[i] = p } else { dropPersonal(id) }
+        }
+    }
+
+    private var puzzleRating: Int { Int((state.rating / 50).rounded() * 50) }
 
     /// Saves the worst mistakes of these games for the Daily mix, until there's enough for today.
     /// What doesn't fit now gets another chance on later days (see `AutoPractice.run`).
@@ -95,7 +118,7 @@ extension Store {
         var added = state.autoAddedDay == key ? state.autoAdded : 0
         let own = Set(state.personal.map(\.id))
         var waiting = dueReviews().filter { own.contains($0.puzzleId) }.count
-        let rating = Int((state.rating / 50).rounded() * 50)
+        let rating = puzzleRating
         for game in games where game.analysis != nil && game.userColorKnown {
             guard added < AutoPractice.perDay, waiting < AutoPractice.maxWaiting else { return }
             for (rank, p) in AutoPractice.puzzles(from: game, rating: rating).enumerated() {

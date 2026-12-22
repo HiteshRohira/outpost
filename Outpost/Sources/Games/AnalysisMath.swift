@@ -1,6 +1,9 @@
 import Foundation
 
 enum WinMath {
+    /// Points of winning chances that make a move a mistake.
+    static let mistakeDrop = 20.0
+
     /// Lichess win% model: 50 + 50·(2/(1+e^(−0.00368208·cp)) − 1).
     static func winPercent(cp: Double) -> Double {
         let c = max(-1500, min(1500, cp))
@@ -15,7 +18,7 @@ enum WinMath {
 
     static func classify(winDrop: Double) -> MoveClass {
         if winDrop >= 30 { return .blunder }
-        if winDrop >= 20 { return .mistake }
+        if winDrop >= mistakeDrop { return .mistake }
         if winDrop >= 10 { return .inaccuracy }
         return .good
     }
@@ -133,24 +136,6 @@ enum MotifDetector {
             cur = c.offset(sf, sr)
         }
         return false
-    }
-
-    /// One line on what the opponent's best reply does, when it's a capture or mate.
-    static func refutation(after userMove: Move, in p: Position, reply: Move?, replyMateIn: Int?) -> String? {
-        let userSAN = p.san(userMove)
-        let next = p.applying(userMove)
-        guard let reply, next.isLegal(reply) else { return nil }
-        let replySAN = next.san(reply)
-        if next.applying(reply).isCheckmate || replyMateIn == 1 {
-            return "After \(userSAN), \(replySAN) is mate."
-        }
-        if let n = replyMateIn, n > 0 {
-            return "After \(userSAN), they mate in \(n)."
-        }
-        if let captured = next.capturedPiece(reply), captured.kind != .king {
-            return "After \(userSAN), \(replySAN) takes your \(captured.kind.name)."
-        }
-        return nil
     }
 }
 

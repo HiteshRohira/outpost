@@ -104,10 +104,10 @@ struct GameReviewView: View {
 
     private func asking(_ controller: PuzzleController, game: ChessGame, parsed: ParsedGame) -> some View {
         let puzzle = questions[questionIndex]
-        let at = AutoPractice.ply(of: puzzle) ?? 0
+        let move = puzzle.startPosition?.fullmoveNumber ?? 1
         return PuzzleScreen(controller: controller, item: MixItem(id: puzzle.id, puzzle: puzzle, context: .personal),
                             position: questionIndex, total: questions.count, outcome: nil, showTopBar: false,
-                            task: parsed.sans.indices.contains(at) ? "Move \(parsed.positions[at].fullmoveNumber). You played \(parsed.sans[at]). What was better?" : nil,
+                            task: games.brief(for: puzzle).map { "Move \(move). \($0.goal)" },
                             corner: "\(questionIndex + 1) of \(questions.count)",
                             nextTitle: questionIndex + 1 < questions.count ? "Next one" : "See the whole game",
                             onNext: nextQuestion, onClose: {})
@@ -119,8 +119,9 @@ struct GameReviewView: View {
 
     private func ask(_ i: Int) {
         let p = questions[i]
-        let c = PuzzleController(puzzle: p, questions: ["What checks, captures and threats do you have?", p.unit?.questions.first ?? "Which enemy piece is weakest?"],
-                                 acceptsEngineEquivalents: true)
+        let brief = games.brief(for: p)
+        let c = PuzzleController(puzzle: p, questions: brief?.hints ?? ["What checks, captures and threats do you have?"],
+                                 acceptsEngineEquivalents: true, lead: brief?.lead, playout: brief?.playout ?? [])
         c.onFinished = { score in
             // A miss is worth seeing again. Positions already saved move along in their own schedule.
             if score != .clean { store.addPersonal(p, gameId: gameId) }
@@ -578,10 +579,9 @@ enum GameHeadline {
             return "Missed a free \(Move(uci: m.best).flatMap { p.capturedPiece($0) }?.kind.name ?? "piece")"
         case .generic:
             // What the other side could do about it says more than the grade.
-            if m.refutation != nil, let reply = a.best[m.ply + 1].flatMap({ Move(uci: $0) }) {
-                if let lost = positions[m.ply + 1].capturedPiece(reply) { return "Lost a \(lost.kind.name)" }
-                return "Walked into mate"
-            }
+            if let n = a.evals[m.ply + 1].mate(for: p.turn.opposite), n > 0 { return "Walked into mate" }
+            if m.refutation != nil, let reply = a.best[m.ply + 1].flatMap({ Move(uci: $0) }),
+               let lost = positions[m.ply + 1].capturedPiece(reply), lost.kind != .pawn { return "Lost a \(lost.kind.name)" }
             return "Slipped with \(Move(uci: m.played).map { p.san($0) } ?? m.played)"
         }
     }
@@ -692,9 +692,12 @@ private struct MomentNote: View {
                 HStack(spacing: 8) {
                     if let onPlay { Button("Play from here", action: onPlay).buttonStyle(SmallButtonStyle()) }
                     // Saved positions come back in the Daily mix; tapping again takes this one out.
-                    Button(added ? "Saved" : "Save", systemImage: added ? "checkmark" : "plus", action: added ? remove : save)
-                        .buttonStyle(SmallButtonStyle())
-                        .accessibilityHint(added ? "Takes it out of your Daily mix" : "Adds it to your Daily mix")
+                    // Only for moments that make a fair puzzle.
+                    if added || moment.lesson != nil {
+                        Button(added ? "Saved" : "Save", systemImage: added ? "checkmark" : "plus", action: added ? remove : save)
+                            .buttonStyle(SmallButtonStyle())
+                            .accessibilityHint(added ? "Takes it out of your Daily mix" : "Adds it to your Daily mix")
+                    }
                     if let unit = moment.motif.unit {
                         Button("Practice \(unit.title.lowercased())") { onTrain(unit) }.buttonStyle(SmallButtonStyle())
                     }

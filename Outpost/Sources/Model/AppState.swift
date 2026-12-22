@@ -96,6 +96,10 @@ enum AnalysisLevel: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// Mistakes are looked at again this deep before they become puzzles.
+    var checkDepth: Int { min(22, max(16, depth + 4)) }
+    var checkMillis: Int { min(12_000, max(4_000, maxMillisPerMove * 2)) }
+
     /// Relative search time per position compared to depth 12 (accounting for exponential branching).
     var depthFactor: Double {
         switch self {
@@ -135,11 +139,10 @@ enum AnalysisLevel: String, Codable, CaseIterable, Identifiable, Hashable {
         let avgMoveMs = min(cap, max(15, baseMs * depthFactor * 0.8))
         let positions = Double(max(1, plies + 1))
         let mainPassMs = positions * avgMoveMs
-        // Multipv=3 pass on up to ~4 key moments.
+        // A closer look at up to ~4 key moments: three deeper searches each.
         let keyMoments = min(4.0, max(1.0, Double(plies) / 20.0))
-        let multipvCap = min(12_000.0, cap * 1.4)
-        let multipvMoveMs = min(multipvCap, baseMs * depthFactor * 2.1)
-        let totalMs = mainPassMs + keyMoments * multipvMoveMs
+        let checkMs = min(Double(checkMillis), baseMs * depthFactor * 7) + min(Double(checkMillis), baseMs * depthFactor * 3.2) + avgMoveMs
+        let totalMs = mainPassMs + keyMoments * checkMs
         return max(2.0, totalMs / 1000.0)
     }
 

@@ -320,18 +320,15 @@ enum CoachInsightsEngine {
             else { continue }
 
             let puzzle: Puzzle?
-            if let km = momentByPly[ply] {
+            if let km = momentByPly[ply], km.lesson != nil {
                 puzzle = PersonalPuzzle.make(from: km, game: game, positions: positions, moves: moves, rating: rating)
             } else {
-                let id = "open-\(game.id)-\(ply)"
                 // At a turning point that wasn't an error, the move actually played was fine too.
-                let playedWasFine = priority == 0 && moves[ply].uci != bestUCI ? [moves[ply].uci] : []
-                if ply >= 1 {
-                    puzzle = Puzzle(id: id, fen: positions[ply - 1].fen, moves: [moves[ply - 1].uci, bestUCI],
-                                    rating: rating, themes: [], hasSetupMove: true, alternatives: playedWasFine)
-                } else {
-                    puzzle = Puzzle(id: id, fen: positions[ply].fen, moves: [bestUCI],
-                                    rating: rating, themes: [], hasSetupMove: false, alternatives: playedWasFine)
+                puzzle = AutoPractice.openingPuzzle("open-\(game.id)-\(ply)", ply: ply, game: game, positions: positions, moves: moves,
+                                                    rating: rating, evenIfFine: priority == 0).map {
+                    var p = $0
+                    if priority == 0, !p.alternatives.contains(moves[ply].uci) { p.alternatives.append(moves[ply].uci) }
+                    return p
                 }
             }
             if let puzzle {
@@ -340,7 +337,7 @@ enum CoachInsightsEngine {
         }
 
         // Key-moment puzzles for personal mistake drills
-        let kmPuzzles = keyMoments.compactMap {
+        let kmPuzzles = keyMoments.filter { $0.lesson != nil }.compactMap {
             PersonalPuzzle.make(from: $0, game: game, positions: positions, moves: moves, rating: rating)
         }
 
