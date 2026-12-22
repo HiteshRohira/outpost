@@ -140,7 +140,7 @@ final class ProgressTests: XCTestCase {
         store.state.lastReviewed = recent.id
         XCTAssertEqual(plan([recent]).steps.last?.action, .spar, "already looked at")
         XCTAssertEqual(plan([Fixtures.game(source: .chesscom, endTime: clock - 9 * 86400)]).steps.last?.action, .spar)
-        store.startCourse(OpeningCourse.all[0], band: 1200)
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
         XCTAssertEqual(plan([recent]).steps.last?.action, .course("london"))
         let open = SavedSparringGame(startedAt: clock, userColor: .white, band: 1200, userElo: 1200, moves: ["e2e4"])
         XCTAssertEqual(plan([recent], unfinished: open).steps.last?.action, .resumeSparring)

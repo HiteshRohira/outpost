@@ -77,9 +77,11 @@ struct DailyPlan: Equatable {
             return Step(kind: .play, title: "Finish your game", subtitle: unfinished.summary, symbol: "person.2.fill",
                         cta: "Resume", action: .resumeSparring, isDone: isDone)
         }
-        if let course = OpeningCourse.course(store.state.activeCourse), let p = store.state.courses[course.id] {
+        if let course = store.nextOpening {
+            let p = store.state.courses[course.id]
             return Step(kind: .play, title: "Play the \(course.name)",
-                        subtitle: "Level \(p.level) · Partner \(SparringLevel.label(p.band))", symbol: course.symbol,
+                        subtitle: p.map { "Level \($0.level) · Partner \(SparringLevel.label($0.band))" } ?? "Your first game with it, as \(course.side.name)",
+                        symbol: course.symbol,
                         cta: "Play", action: .course(course.id), isDone: isDone)
         }
         if let g = games.first(where: { $0.source == .chesscom && $0.userColorKnown }), g.id != store.state.lastReviewed,

@@ -81,7 +81,7 @@ final class OpeningTests: XCTestCase {
             XCTAssertTrue(c.isPlayed(in: c.mainLineMoves), c.name)
             XCTAssertEqual(c.keyPosition.turn, c.side.opposite, c.name)
         }
-        XCTAssertFalse(OpeningCourse.all[0].isPlayed(in: PGNGame.parse(Fixtures.scholars)!.moves))
+        XCTAssertFalse(OpeningCourse.course("london")!.isPlayed(in: PGNGame.parse(Fixtures.scholars)!.moves))
     }
 
     /// Plays each course many times against the partner, following the recommended moves. You should reach
@@ -114,10 +114,12 @@ final class OpeningTests: XCTestCase {
                     counted += 1
                     plies += moves.count
                     if c.isPlayed(in: moves) { reached += 1 }
-                    if last >= OpeningDebrief.goodWin - 3 { fine += 1 }
+                    if last >= c.goodWin - 3 { fine += 1 }
                 }
                 print("COURSE \(c.id) \(style): reached \(reached)/\(counted), fine \(fine)/\(counted), ruled out \(ruledOut), average length \(Double(plies) / Double(counted))")
-                XCTAssertGreaterThan(Double(plies) / Double(counted), 8, "real games should last a few moves past the setup")
+                // Some openings are on the board after one move, others take three each, so count from there.
+                let key = c.keyPosition, start = (key.fullmoveNumber - 1) * 2 + (key.turn == .black ? 1 : 0)
+                XCTAssertGreaterThanOrEqual(Double(plies) / Double(counted), max(6, Double(start) + 3), "\(c.name) \(style): real games should last a few moves past the setup")
                 XCTAssertLessThan(Double(ruledOut) / Double(n), 0.2, "\(c.name) \(style)")
                 XCTAssertGreaterThan(Double(reached) / Double(counted), 0.95, "\(c.name) \(style)")
                 XCTAssertGreaterThan(Double(fine) / Double(counted), 0.95, "\(c.name) \(style)")
@@ -126,7 +128,7 @@ final class OpeningTests: XCTestCase {
     }
 
     func testOpeningCanBeRuledOutByThePartner() throws {
-        let london = OpeningCourse.all[0]
+        let london = OpeningCourse.course("london")!
         func ruledOut(_ sans: String) -> Bool {
             let pgn = PGNGame.parse(sans + " *")!
             return london.wasRuledOut(in: pgn.moves, positions: pgn.positions, data: OpeningData.shared)
@@ -136,15 +138,15 @@ final class OpeningTests: XCTestCase {
         XCTAssertFalse(ruledOut("1. c4 e5 2. Nc3 Nf6"), "you never went for it")
         XCTAssertFalse(ruledOut("1. d4 d5 2. e3 Nf6 3. Nf3"), "your own pawn shut the bishop in")
         XCTAssertFalse(ruledOut("1. d4 g6 2. e4 Bg7"), "Bf4 isn't best against g6, but it's still fine")
-        let caro = OpeningCourse.all[1], french = PGNGame.parse("1. e4 e6 2. d4 d5 *")!
+        let caro = OpeningCourse.course("carokann")!, french = PGNGame.parse("1. e4 e6 2. d4 d5 *")!
         XCTAssertFalse(caro.wasRuledOut(in: french.moves, positions: french.positions), "c6 was there on move one")
     }
 
     func testOtherOpeningsAreNotMistakenForTheCourse() {
         let moves = { (s: String) in PGNGame.parse(s + " *")!.moves }
-        XCTAssertFalse(OpeningCourse.all[1].isPlayed(in: moves("1. d4 d5 2. c4 c6 3. Nf3 Nf6")), "that's a Slav")
-        XCTAssertFalse(OpeningCourse.all[0].isPlayed(in: moves("1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bf4 Be7")), "that's a Queen's Gambit")
-        XCTAssertTrue(OpeningCourse.all[0].isPlayed(in: moves("1. d4 d5 2. Nf3 Nf6 3. Bf4 e6")))
+        XCTAssertFalse(OpeningCourse.course("carokann")!.isPlayed(in: moves("1. d4 d5 2. c4 c6 3. Nf3 Nf6")), "that's a Slav")
+        XCTAssertFalse(OpeningCourse.course("london")!.isPlayed(in: moves("1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. Bf4 Be7")), "that's a Queen's Gambit")
+        XCTAssertTrue(OpeningCourse.course("london")!.isPlayed(in: moves("1. d4 d5 2. Nf3 Nf6 3. Bf4 e6")))
     }
 
     /// The whole reply path, not just the choice: the opening data has to come before Maia.
@@ -214,7 +216,7 @@ final class OpeningTests: XCTestCase {
 
     func testDebriefFindsTheMissedChanceAndTheSlip() throws {
         let (g, pgn) = londonGame()
-        let d = try XCTUnwrap(OpeningDebrief(course: OpeningCourse.all[0], moves: pgn.moves, positions: pgn.positions,
+        let d = try XCTUnwrap(OpeningDebrief(course: OpeningCourse.course("london")!, moves: pgn.moves, positions: pgn.positions,
                                              analysis: g.analysis!, userColor: .white, won: false))
         XCTAssertTrue(d.playedOpening)
         XCTAssertFalse(d.isGood)
@@ -225,7 +227,7 @@ final class OpeningTests: XCTestCase {
     func testDebriefOfGifts() throws {
         var pgn = PGNGame.parse("1. d4 d5 2. Bf4 f6 3. e3 Nc6 4. Nf3 e6 1-0")!
         func debrief(_ cps: [Int], won: Bool = true) -> OpeningDebrief {
-            OpeningDebrief(course: OpeningCourse.all[0], moves: pgn.moves, positions: pgn.positions,
+            OpeningDebrief(course: OpeningCourse.course("london")!, moves: pgn.moves, positions: pgn.positions,
                            analysis: Fixtures.analysis(pgn, cps: cps, best: Array(repeating: "c2c4", count: 8) + [nil]), userColor: .white, won: won)!
         }
         // A gift of 9 points in winning chances, below what counts as a slip of your own.
@@ -247,7 +249,7 @@ final class OpeningTests: XCTestCase {
         let pgn = try XCTUnwrap(PGNGame.parse(sans))
         let analysis = Fixtures.analysis(pgn, cps: Array(repeating: 20, count: pgn.positions.count), best: Array(repeating: nil, count: pgn.positions.count))
         func debrief(_ from: Int) -> OpeningDebrief? {
-            OpeningDebrief(course: OpeningCourse.all[0], moves: pgn.moves, positions: pgn.positions, analysis: analysis, userColor: .white, won: true, fromPly: from)
+            OpeningDebrief(course: OpeningCourse.course("london")!, moves: pgn.moves, positions: pgn.positions, analysis: analysis, userColor: .white, won: true, fromPly: from)
         }
         XCTAssertEqual(debrief(0)?.isReplay, false)
         XCTAssertEqual(debrief(8)?.isReplay, true)
@@ -270,7 +272,7 @@ final class OpeningTests: XCTestCase {
 
     func testAnalyzedCourseGameBecomesPracticeAndProgress() {
         let store = Store(inMemory: true)
-        store.startCourse(OpeningCourse.all[0], band: 1200)
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
         let (g, _) = londonGame()
         store.gameAnalyzed(g)
         XCTAssertEqual(store.state.personal.map(\.id).sorted(), ["game-g1-4", "game-g1-6"])
@@ -287,7 +289,7 @@ final class OpeningTests: XCTestCase {
     func testToggleOffAddsNothingButStillCountsTheCourse() {
         let store = Store(inMemory: true)
         store.state.settings.autoPractice = false
-        store.startCourse(OpeningCourse.all[0], band: 1200)
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
         store.gameAnalyzed(londonGame().0)
         XCTAssertTrue(store.state.personal.isEmpty)
         XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 1)
@@ -301,7 +303,7 @@ final class OpeningTests: XCTestCase {
 
     func testReplaysOnlyCountTheNewMoves() {
         let store = Store(inMemory: true)
-        store.startCourse(OpeningCourse.all[0], band: 1200)
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
         var g = londonGame().0
         g.fromPly = 6
         store.gameAnalyzed(g)
@@ -334,7 +336,7 @@ final class OpeningTests: XCTestCase {
 
     func testACourseGameAgainstAnotherPartnerDoesNotCount() {
         let store = Store(inMemory: true)
-        store.startCourse(OpeningCourse.all[0], band: 1500)
+        store.startCourse(OpeningCourse.course("london")!, band: 1500)
         store.gameAnalyzed(londonGame().0)
         XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 0)
     }
@@ -354,9 +356,63 @@ final class OpeningTests: XCTestCase {
 
     func testSuggestionFollowsYourGames() {
         let caro = "1. e4 c6 2. d4 d5 3. e5 Bf5 *", d4 = "1. d4 d5 2. c4 e6 *"
-        XCTAssertEqual(CourseSuggestion.make(from: (0..<3).map { Fixtures.game(id: "\($0)", source: .chesscom, pgn: caro, userColor: .black) }).course.id, "carokann")
-        XCTAssertTrue(CourseSuggestion.make(from: (0..<4).map { Fixtures.game(id: "\($0)", source: .chesscom, pgn: d4) }).reason.contains("1. d4"))
-        XCTAssertEqual(CourseSuggestion.make(from: []).course.id, "london")
+        func games(_ pgn: String, _ n: Int, _ color: PieceColor = .white) -> [ChessGame] {
+            (0..<n).map { Fixtures.game(id: "\(pgn.count)-\($0)", source: .chesscom, pgn: pgn, userColor: color) }
+        }
+        let suggest = { (side: PieceColor, list: [ChessGame]) in CourseSuggestion.make(for: side, from: list) }
+        XCTAssertEqual(suggest(.black, games(caro, 3, .black)).course.id, "carokann")
+        XCTAssertEqual(suggest(.white, games(d4, 3)).course.id, "queensgambit")
+        XCTAssertTrue(suggest(.white, games("1. d4 Nf6 2. Nf3 e6 *", 4)).reason.contains("1. d4"))
+        let mixed = games("1. e4 e6 2. d4 d5 *", 2, .black) + games("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *", 2)
+        XCTAssertEqual(suggest(.white, mixed).course.id, "ruylopez")
+        XCTAssertEqual(suggest(.black, mixed).course.id, "french")
+        XCTAssertEqual(suggest(.white, []).course.id, "london")
+        XCTAssertEqual(suggest(.black, []).course.id, "carokann")
+    }
+
+    func testOneOpeningForEachColor() {
+        let store = Store(inMemory: true)
+        let course = { (id: String) in OpeningCourse.course(id)! }
+        XCTAssertNil(store.nextOpening)
+        store.chooseOpening(course("french"))
+        XCTAssertEqual(store.nextOpening?.id, "french")
+        store.chooseOpening(course("italian"))
+        XCTAssertEqual(store.nextOpening?.id, "italian", "White first")
+        store.startCourse(course("italian"), band: 1200)
+        XCTAssertEqual(store.nextOpening?.id, "french", "they take turns")
+        store.startCourse(course("french"), band: 1200)
+        XCTAssertEqual(store.nextOpening?.id, "italian")
+
+        // Switching replaces only that color, and the old level waits for you.
+        store.state.courses["italian"]?.level = 3
+        store.chooseOpening(course("ruylopez"))
+        XCTAssertEqual(store.chosenOpening(.white)?.id, "ruylopez")
+        XCTAssertEqual(store.chosenOpening(.black)?.id, "french")
+        XCTAssertEqual(store.nextOpening?.id, "ruylopez")
+        store.chooseOpening(course("italian"))
+        XCTAssertEqual(store.state.courses["italian"]?.level, 3)
+    }
+
+    func testOpeningsPlayedBeforeChoosingExistedAreKept() throws {
+        let json = #"{"activeCourse":"carokann","courses":{"london":{"band":1200,"gamesPlayed":4},"carokann":{"band":1300}}}"#
+        let state = try JSONDecoder().decode(AppState.self, from: Data(json.utf8))
+        XCTAssertEqual(state.openings, ["white": "london", "black": "carokann"])
+        let again = try JSONDecoder().decode(AppState.self, from: JSONEncoder().encode(state))
+        XCTAssertEqual(again.openings, state.openings)
+    }
+
+    func testCatalog() {
+        let all = OpeningCourse.all
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        XCTAssertEqual(OpeningCourse.groups.flatMap(\.courses).count, all.count, "every opening is in the list")
+        XCTAssertEqual(OpeningCourse.course("italian")?.firstMoves, "1. e4 e5 2. Nf3 Nc6 3. Bc4")
+        XCTAssertEqual(OpeningCourse.course("french")?.firstMoves, "1. e4 e6 2. d4 d5")
+        for c in all {
+            XCTAssertTrue(c.defining.isSubset(of: Set(c.setup)), c.name)
+            let own = c.mainLineMoves.enumerated().filter { $0.offset % 2 == (c.side == .white ? 0 : 1) }.map(\.element.uci)
+            XCTAssertTrue(Set(own).isSubset(of: Set(c.setup)), "\(c.name): \(own.filter { !c.setup.contains($0) })")
+            XCTAssertNotNil(OpeningData.shared?.entry(for: c.keyPosition)?.popularity(at: 1000), "\(c.name) has replies to show")
+        }
     }
 
     func testChessComRatingsAreConverted() {

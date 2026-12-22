@@ -4344,7 +4344,7 @@ Example: Black's replies after 1. d4 d5 2. Bf4 (the London), by Lichess rating.
 | c6 | 3% | 4% | 11% | 3 |
 | f6 | 3% | 1% | 0.3% | 5 |
 
-These come from 18,674, 29,623 and 7,799 games. "Gives up" is in points of winning chances: up to 3 counts as strong, 8 or more as a mistake. The file has 25,479 positions and 135,407 moves in 1.9 MB.
+These come from 18,674, 29,623 and 7,799 games. "Gives up" is in points of winning chances: up to 3 counts as strong, 8 or more as a mistake. The file has 31,963 positions and 174,438 moves in 2.4 MB. Each opening you can choose gets its 1,000 most played positions, and the London and the Caro-Kann get all of theirs. Known replies last about 10 to 13 half-moves in most openings, but only 6 to 9 in the English and the Dutch, where games spread out early. Maia takes over sooner there.
 
 ## How the partner uses it
 
@@ -4354,6 +4354,8 @@ Maia, the sparring partner, never saw the first five moves of a game in training
 2. Past that, but still inside the first five moves, Maia's choices are weighed against Stockfish so it doesn't play nonsense.
 3. After that, Maia plays by itself.
 
+You choose one opening with White and one with Black in the app, and they take turns in the daily plan. Switching keeps your level in the old one. The choices are in `OpeningCatalog.swift`. To add one, describe it there and add the line that starts it to `STUDIED` in `tools/openings/build.py`, then rebuild the data. The partner always plays the first moves an opening needs, such as 1...e5 and 2...Nc6 for the Ruy Lopez.
+
 In an opening course each game has one of three styles:
 
 | Style | What the partner does | Level 1 | Level 4 and up |
@@ -4362,7 +4364,7 @@ In an opening course each game has one of three styles:
 | Common | Whatever people at this rating usually play | 45% | 40% |
 | Strong | The best replies people really choose | 10% | 45% |
 
-Afterwards Stockfish checks how you came out of the first 10 moves. Moves that gave up 10 or more points of winning chances, and partner mistakes you let go, become puzzles, and you can play on from there. You move up when you come out in good shape in 4 of your last 5 games and score at least half the points. The next partner is about 100 points stronger.
+Afterwards Stockfish checks how you came out of the first 10 moves. Coming out with 45% winning chances counts as good, or 40% in the Scandinavian, Pirc, King's Indian and Dutch, where White always gets a little more. Moves that gave up 10 or more points of winning chances, and partner mistakes you let go, become puzzles, and you can play on from there. You move up when you come out in good shape in 4 of your last 5 games and score at least half the points. The next partner is about 100 points stronger.
 
 chess.com ratings are converted first, because Lichess ratings run higher: 1000 there is about 1430 here, and 1600 about 1865. One player can easily be 100 off either way.
 

@@ -13,7 +13,7 @@ final class StorageTests: XCTestCase {
         let a = Store(directory: dir)
         a.state.rating = 1234
         a.state.settings.autoPractice = false
-        a.startCourse(OpeningCourse.all[1], band: 1300)
+        a.startCourse(OpeningCourse.course("carokann")!, band: 1300)
         a.flush()
         let b = Store(directory: dir)
         XCTAssertEqual(b.state.rating, 1234)

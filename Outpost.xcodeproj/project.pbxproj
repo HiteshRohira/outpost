@@ -22,6 +22,7 @@
 		264B5024D0258ADCE668CF49 /* TrainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 465B0D4655815D531F5C4655 /* TrainView.swift */; };
 		292363213B1FF9FE7D32FB7E /* PuzzleSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF0A898BF547CFCF9DBA5C8 /* PuzzleSessionView.swift */; };
 		2B418FA5DF48E93D74C168E0 /* 05-round.chesspack in Resources */ = {isa = PBXBuildFile; fileRef = 128967FCC1D7AAF057A3E592 /* 05-round.chesspack */; };
+		2DB98870C10D9D6DCD5BD55D /* OpeningCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8577073CA4A7DFC8949E3CCC /* OpeningCatalog.swift */; };
 		2E8AA828CBF7912AFBA9BBF1 /* illegal.caf in Resources */ = {isa = PBXBuildFile; fileRef = DC99E31B2D84EC6E5AB6F236 /* illegal.caf */; };
 		309831595CB1F146F2F1CC49 /* PuzzleController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC39E84E01B3793C79F7E30F /* PuzzleController.swift */; };
 		31C7A9984C2D6AAC598BF598 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F6C579373103008056F88D /* ShareViewController.swift */; };
@@ -173,6 +174,7 @@
 		7DF61B4A03933F1DE1CE328D /* ChessComProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComProfile.swift; sourceTree = "<group>"; };
 		80CBDEF2B509BDBD13010C21 /* StockfishService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockfishService.swift; sourceTree = "<group>"; };
 		83F4628B092AF8D720E1819D /* GamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamesView.swift; sourceTree = "<group>"; };
+		8577073CA4A7DFC8949E3CCC /* OpeningCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningCatalog.swift; sourceTree = "<group>"; };
 		85973D1B194F4EFDD36A5C6F /* ChessCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessCore.swift; sourceTree = "<group>"; };
 		87880E2076C1BD8BD5CD023A /* OpeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningTests.swift; sourceTree = "<group>"; };
 		897490AB1167CF87FB92F416 /* ProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressTests.swift; sourceTree = "<group>"; };
@@ -215,7 +217,7 @@
 		F71FCDEDD69E7B0C18CC38AF /* maia2_meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = maia2_meta.json; sourceTree = "<group>"; };
 		F94E1825A303E283F77DEC56 /* ChessComUsernameField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChessComUsernameField.swift; sourceTree = "<group>"; };
 		FC39E84E01B3793C79F7E30F /* PuzzleController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PuzzleController.swift; sourceTree = "<group>"; };
-		"TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		"TEMP_E0E5E7BE-5CC1-41DA-A4B6-151D579D76EE" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -376,6 +378,7 @@
 		6ABF3C35C1441E739DA6FEAE /* Openings */ = {
 			isa = PBXGroup;
 			children = (
+				8577073CA4A7DFC8949E3CCC /* OpeningCatalog.swift */,
 				F1D725F6B56B97890676074B /* OpeningCourse.swift */,
 				5A6D5227F6DCF7C69EAEB8EC /* OpeningData.swift */,
 				510C9E894A74C34A587191EE /* OpeningPartner.swift */,
@@ -500,10 +503,10 @@
 			path = Sparring;
 			sourceTree = "<group>";
 		};
-		"TEMP_3A5A8571-E047-43FB-8ED7-35113F0137DD" /* outpost */ = {
+		"TEMP_0E4736E5-4082-4906-89FC-E296DC121278" /* outpost */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */,
+				"TEMP_E0E5E7BE-5CC1-41DA-A4B6-151D579D76EE" /* Signing.xcconfig */,
 			);
 			path = outpost;
 			sourceTree = "<group>";
@@ -706,6 +709,7 @@
 				EB2BE06E28B47347DB678AF6 /* MaiaEngine.swift in Sources */,
 				E2C86AEED829FC389AE249AE /* OnboardingView.swift in Sources */,
 				8F31B20D24A9ED7772FE0D3D /* OpeningBook.swift in Sources */,
+				2DB98870C10D9D6DCD5BD55D /* OpeningCatalog.swift in Sources */,
 				C47748136FEC0C720B5E2DA1 /* OpeningCourse.swift in Sources */,
 				7E0719850C0648F7D2FFE539 /* OpeningData.swift in Sources */,
 				973D877FBFD233F4782841D4 /* OpeningPartner.swift in Sources */,
@@ -746,7 +750,7 @@
 /* Begin XCBuildConfiguration section */
 		1DAACAEAAF016A379FBF2D77 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_E0E5E7BE-5CC1-41DA-A4B6-151D579D76EE" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -892,7 +896,7 @@
 		};
 		A7663EA9377D9C4A3DA78733 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_8C45804F-36A7-40F2-8BA9-F5AD6F27EC8E" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_E0E5E7BE-5CC1-41DA-A4B6-151D579D76EE" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;

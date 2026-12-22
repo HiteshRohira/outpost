@@ -113,6 +113,20 @@ extension Store {
     func startCourse(_ course: OpeningCourse, band: Int) {
         if state.courses[course.id] == nil { state.courses[course.id] = CourseProgress(band: band) }
         state.activeCourse = course.id
+        chooseOpening(course)
+    }
+
+    /// Makes this the opening you're learning with its color. Your level in the one it replaces is kept.
+    func chooseOpening(_ course: OpeningCourse) {
+        state.openings[course.side.rawValue] = course.id
+    }
+
+    func chosenOpening(_ side: PieceColor) -> OpeningCourse? { OpeningCourse.course(state.openings[side.rawValue]) }
+
+    /// The opening to play next: with one for each color, they take turns.
+    var nextOpening: OpeningCourse? {
+        let last = OpeningCourse.course(state.activeCourse)?.side ?? .black
+        return chosenOpening(last.opposite) ?? chosenOpening(last)
     }
 
     /// Counts a course game towards the next level. Games picked up from a later position don't count.

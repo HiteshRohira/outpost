@@ -6,6 +6,7 @@ enum PieceColor: String, Codable, Hashable {
     case white, black
     var opposite: PieceColor { self == .white ? .black : .white }
     var fenChar: String { self == .white ? "w" : "b" }
+    var name: String { self == .white ? "White" : "Black" }
 }
 
 enum PieceKind: Character, Codable, Hashable, CaseIterable {

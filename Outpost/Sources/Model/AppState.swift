@@ -235,7 +235,10 @@ struct AppState: Codable {
     var lastReviewed: String?
     /// Opening course id → progress.
     var courses: [String: CourseProgress] = [:]
+    /// The course played last.
     var activeCourse: String?
+    /// The opening you chose to learn with each color (`PieceColor.rawValue` → course id).
+    var openings: [String: String] = [:]
 
     init() {}
 
@@ -269,6 +272,13 @@ struct AppState: Codable {
         lastReviewed = v(.lastReviewed, base.lastReviewed)
         courses = v(.courses, base.courses)
         activeCourse = v(.activeCourse, base.activeCourse)
+        openings = v(.openings, base.openings)
+        // Before you could choose, playing an opening was choosing it.
+        if !c.contains(.openings) {
+            for (id, _) in courses.sorted(by: { ($0.key == activeCourse ? 1 : 0, $0.value.gamesPlayed) < ($1.key == activeCourse ? 1 : 0, $1.value.gamesPlayed) }) {
+                if let course = OpeningCourse.course(id) { openings[course.side.rawValue] = id }
+            }
+        }
     }
 }
 

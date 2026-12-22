@@ -8,7 +8,7 @@
 
 Needs `pip install chess` and a Stockfish binary (--stockfish).
 """
-import argparse, collections, math, os, sqlite3, struct, sys, threading, queue
+import argparse, collections, heapq, math, os, sqlite3, struct, sys, threading, queue
 import chess, chess.engine
 
 BANDS = ["<1100", "1100-1299", "1300-1499", "1500-1699", "1700-1999", "2000+"]
@@ -56,19 +56,42 @@ def is_london(fen):
             and any(str(P(s)) == "P" for s in ("c2", "c3")))
 
 
-def descendants(pos, root):
-    seen, todo = set(), [root]
-    while todo:
-        f = todo.pop()
-        if f in seen or f not in pos: continue
-        seen.add(f)
-        todo += [child(f, u) for u, r in pos[f].items() if games(r) >= 5]
-    return seen
+# The openings in OpeningCatalog.swift, by the line that starts them. The London is found by its setup instead.
+STUDIED = {
+    "Italian Game": "e4 e5 Nf3 Nc6 Bc4", "Ruy Lopez": "e4 e5 Nf3 Nc6 Bb5", "Scotch Game": "e4 e5 Nf3 Nc6 d4",
+    "Vienna Game": "e4 e5 Nc3", "Queen's Gambit": "d4 d5 c4", "English Opening": "c4",
+    "Caro-Kann": "e4 c6", "French Defense": "e4 e6", "Sicilian Defense": "e4 c5", "King's Pawn Game": "e4 e5",
+    "Scandinavian Defense": "e4 d5", "Pirc Defense": "e4 d6",
+    "Queen's Gambit Declined": "d4 d5 c4 e6", "Slav Defense": "d4 d5 c4 c6", "King's Indian Defense": "d4 Nf6 c4 g6",
+    "Nimzo-Indian Defense": "d4 Nf6 c4 e6 Nc3 Bb4", "Dutch Defense": "d4 f5",
+}
 
 
-def studied_positions(pos):
-    caro = descendants(pos, child(child(START, "e2e4"), "c7c6"))
-    return {f for f in pos if f in caro or is_london(f)}
+def after(line):
+    b = chess.Board()
+    for m in line.split(): b.push_san(m)
+    return b.fen(en_passant="legal").rsplit(" ", 2)[0]
+
+
+def busiest(pos, root, limit):
+    """The most played positions that come out of `root`, at most `limit` of them."""
+    seen, out, todo = {root}, set(), [(-total(pos.get(root, {})), root)]
+    while todo and len(out) < limit:
+        _, f = heapq.heappop(todo)
+        if f not in pos: continue
+        out.add(f)
+        for u, r in pos[f].items():
+            if games(r) >= 5 and (c := child(f, u)) not in seen and c in pos:
+                seen.add(c); heapq.heappush(todo, (-total(pos[c]), c))
+    return out
+
+
+def studied_positions(pos, limit):
+    """Rare openings go as deep as popular ones: each gets the same number of positions.
+    The London and the Caro-Kann came first and were graded in full, so they keep everything."""
+    out = {f for f in pos if is_london(f)}
+    for name, line in STUDIED.items(): out |= busiest(pos, after(line), len(pos) if name == "Caro-Kann" else limit)
+    return out
 
 
 def select(pos, common, course, studied):
@@ -237,6 +260,7 @@ if __name__ == "__main__":
     a.add_argument("-o", default="Outpost/Resources/openings.bin")
     a.add_argument("--common", type=int, default=900, help="keep any position seen this often")
     a.add_argument("--course", type=int, default=45, help="keep a position inside a studied opening seen this often")
+    a.add_argument("--per-opening", type=int, default=1000, help="at most this many positions for each studied opening")
     a.add_argument("--stockfish", default=os.path.join(HOME, "stockfish/stockfish-macos-universal"))
     a.add_argument("--workers", type=int, default=4)
     o = a.parse_args()
@@ -246,7 +270,7 @@ if __name__ == "__main__":
         for line in o.rest:
             if not line.endswith(".tsv"): show(pos, line)
         sys.exit()
-    studied = studied_positions(pos)
+    studied = studied_positions(pos, o.per_opening)
     keep = select(pos, o.common, o.course, studied)
     print(f"{len(keep)} positions, {sum(map(len, keep.values()))} moves kept")
     if o.what == "grade":

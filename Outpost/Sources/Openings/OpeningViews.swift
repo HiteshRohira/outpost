@@ -15,18 +15,31 @@ struct OpeningsView: View {
     @State private var opened = false
 
     var body: some View {
-        let suggestion = CourseSuggestion.make(from: games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces)))
+        let list = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
+        let suggested = [PieceColor.white, .black].filter { store.chosenOpening($0) == nil }.map { CourseSuggestion.make(for: $0, from: list) }
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Learn one opening at a time: play it against real replies, fix what went wrong, then face a stronger partner.")
+                VStack(alignment: .leading, spacing: 22) {
+                    Text("Pick one opening with White and one with Black. Play it against real replies, fix what went wrong, then face a stronger partner. You can switch any time and keep your level.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    ForEach(OpeningCourse.all) { c in
-                        NavigationLink(value: c.id) {
-                            RowCard(symbol: c.symbol, title: c.name, subtitle: subtitle(c, suggestion: suggestion))
+                    ForEach(OpeningCourse.groups, id: \.title) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            // Not a SectionHeader: capitals would turn e4 into E4.
+                            Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            VStack(spacing: 0) {
+                                ForEach(group.courses) { c in
+                                    if c != group.courses.first { Divider().padding(.leading, 66) }
+                                    NavigationLink(value: c.id) {
+                                        OpeningRow(course: c, isChosen: store.chosenOpening(c.side) == c, progress: store.state.courses[c.id],
+                                                   suggestion: suggested.first { $0.course == c })
+                                    }
+                                    .buttonStyle(PressableStyle())
+                                }
+                            }
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                         }
-                        .buttonStyle(PressableStyle())
                     }
                 }
                 .padding(16)
@@ -48,11 +61,49 @@ struct OpeningsView: View {
             if let openAt { path = [openAt] }
         }
     }
+}
 
-    private func subtitle(_ c: OpeningCourse, suggestion: CourseSuggestion) -> String {
-        let side = "You play \(c.side == .white ? "White" : "Black")"
-        if let p = store.state.courses[c.id] { return "\(side) · Level \(p.level) · \(p.gamesPlayed) game\(p.gamesPlayed == 1 ? "" : "s")" }
-        return "\(side). \(suggestion.course == c ? suggestion.reason : c.tagline)"
+/// One choice in the list: what it's called, the moves that make it, and whether it's yours.
+private struct OpeningRow: View {
+    let course: OpeningCourse
+    let isChosen: Bool
+    let progress: CourseProgress?
+    let suggestion: CourseSuggestion?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: course.symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 36, height: 36)
+                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(course.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(course.firstMoves).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                if let note {
+                    Text(note).font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            if isChosen {
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent)
+            } else {
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private var note: String? {
+        if let p = progress, p.gamesPlayed > 0 || p.level > 1 {
+            return "Level \(p.level) · \(p.gamesPlayed) game\(p.gamesPlayed == 1 ? "" : "s")"
+        }
+        return suggestion.map { "Suggested. \($0.reason)" }
     }
 }
 
@@ -93,9 +144,19 @@ struct CourseView: View {
         .fullScreenCover(item: $game) { SparringGameView(config: $0, onReview: onReview) }
     }
 
+    private var isChosen: Bool { store.chosenOpening(course.side) == course }
+
     private var playButton: some View {
-        Group {
-            if let unfinished {
+        VStack(spacing: 8) {
+            if !isChosen {
+                if let other = store.chosenOpening(course.side) {
+                    Text("Replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Make it my \(course.side.name) opening") {
+                    Haptics.tap()
+                    withAnimation(.smooth(duration: 0.25)) { store.chooseOpening(course) }
+                }
+            } else if let unfinished {
                 Button("Resume your game") { game = SparringGameConfig(resuming: unfinished) }
             } else {
                 Button("Play level \(progress.level)") {
@@ -108,7 +169,7 @@ struct CourseView: View {
             }
         }
         .buttonStyle(PrimaryButtonStyle())
-        .disabled(!MaiaEngine.isBundled)
+        .disabled(isChosen && !MaiaEngine.isBundled)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.bar)
@@ -225,6 +286,14 @@ extension OpeningCourse {
     }
 }
 
+extension OpeningCourse {
+    /// The moves that make this opening, such as "1. e4 e5 2. Nf3 Nc6 3. Bc4".
+    var firstMoves: String {
+        mainLine.prefix(keyPosition.plyFromStart).enumerated().map { $0.offset % 2 == 0 ? "\($0.offset / 2 + 1). \($0.element)" : $0.element }
+            .joined(separator: " ")
+    }
+}
+
 private extension Position {
     var plyFromStart: Int { (fullmoveNumber - 1) * 2 + (turn == .black ? 1 : 0) }
 }
@@ -329,7 +398,7 @@ struct OpeningDebriefCard: View {
                 Text("This one never became a \(course.name). Look at the plan before the next game.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            if debrief.endedEarly, !debrief.isReplay, debrief.win >= OpeningDebrief.goodWin {
+            if debrief.endedEarly, !debrief.isReplay, debrief.win >= debrief.goodWin {
                 Text("The game ended before move 10, so it doesn't count as a good opening yet.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -362,6 +431,7 @@ struct OpeningDebriefCard: View {
     private var title: String {
         if debrief.win >= 60 { return "You came out better" }
         if debrief.win >= OpeningDebrief.goodWin { return "You came out level" }
+        if debrief.win >= debrief.goodWin { return "You came out fine for a \(course.name)" }
         return "You came out worse"
     }
 
@@ -376,30 +446,52 @@ struct OpeningDebriefCard: View {
 
 // MARK: - Learn tab
 
-/// The opening you're learning, or a suggestion for a first one.
+/// The two openings you're learning, one for each color, and the way to change them.
 struct CourseRow: View {
     var open: (String?) -> Void
     @EnvironmentObject private var store: Store
-    @EnvironmentObject private var games: GamesStore
 
     var body: some View {
-        if let c = OpeningCourse.course(store.state.activeCourse), let p = store.state.courses[c.id] {
-            Button { Haptics.tap(); open(c.id) } label: {
-                RowCard(symbol: c.symbol, title: c.name,
-                        subtitle: "Level \(p.level) · \(p.goodCount) good opening\(p.goodCount == 1 ? "" : "s") of \(CourseProgress.goodNeeded) needed")
-            }
-            .buttonStyle(PressableStyle())
-        } else {
-            let s = CourseSuggestion.make(from: games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces)))
-            VStack(alignment: .leading, spacing: 12) {
-                RowCard(symbol: s.course.symbol, title: "Learn the \(s.course.name)", subtitle: s.reason) { EmptyView() }
-                    .padding(-16)
-                HStack(spacing: 8) {
-                    Button("Take a look") { Haptics.tap(); open(s.course.id) }.buttonStyle(CompactButtonStyle(filled: true))
-                    Button("Choose another") { Haptics.tap(); open(nil) }.buttonStyle(CompactButtonStyle(filled: false))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Your openings").font(.headline)
+                Spacer()
+                if store.chosenOpening(.white) != nil || store.chosenOpening(.black) != nil {
+                    Button("Change") { Haptics.tap(); open(nil) }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
                 }
             }
-            .card()
+            row(.white)
+            Divider()
+            row(.black)
         }
+        .card()
+    }
+
+    private func row(_ side: PieceColor) -> some View {
+        let course = store.chosenOpening(side)
+        return Button { Haptics.tap(); open(course?.id) } label: {
+            HStack(spacing: 14) {
+                Circle()
+                    .fill(side == .white ? Color.white : Color(white: 0.15))
+                    .overlay(Circle().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1))
+                    .frame(width: 22, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(course?.name ?? "Choose an opening").font(.body.weight(.semibold))
+                        .foregroundStyle(course == nil ? Theme.accent : .primary)
+                    Text(course.map(status) ?? "With \(side.name)").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("With \(side.name): \(course.map { "\($0.name), \(status($0))" } ?? "choose an opening")")
+    }
+
+    private func status(_ c: OpeningCourse) -> String {
+        guard let p = store.state.courses[c.id] else { return "Not played yet" }
+        return "Level \(p.level) · \(p.goodCount) of \(CourseProgress.goodNeeded) good games"
     }
 }
