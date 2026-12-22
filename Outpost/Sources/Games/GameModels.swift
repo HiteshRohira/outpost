@@ -26,8 +26,7 @@ enum GameResult: String, Codable {
         switch self {
         case .win: Theme.success
         case .loss: Theme.failure
-        case .draw: Color.secondary
-        case .unknown: Color.secondary.opacity(0.5)
+        case .draw, .unknown: Theme.quiet
         }
     }
 
@@ -219,9 +218,9 @@ enum MoveClass: String, Codable {
 
     var color: Color {
         switch self {
-        case .best: Theme.hint
-        case .good: Color.secondary
-        case .inaccuracy: Theme.gold
+        case .best: Theme.success
+        case .good: Theme.quiet
+        case .inaccuracy: Theme.warning
         case .mistake, .blunder: Theme.failure
         }
     }

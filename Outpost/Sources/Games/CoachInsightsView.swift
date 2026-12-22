@@ -92,11 +92,11 @@ struct CoachInsightsView: View {
     var body: some View {
         let p = profile
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 32) {
                 if p.analyzedCount == 0 {
                     EmptyStateView(symbol: "chart.bar.doc.horizontal", title: "No insights yet",
                                    message: "Analyze a few games and your coach profile builds itself.")
-                        .row()
+                        .padding(.top, 30)
                 } else {
                     if let rec = p.topRecommendation {
                         RecommendationCard(rec: rec) { launch(rec.action, profile: p) }
@@ -106,7 +106,7 @@ struct CoachInsightsView: View {
                     focusSection(p)
                     Text("Based on \(p.analyzedCount) analyzed game\(p.analyzedCount == 1 ? "" : "s")")
                         .font(.footnote)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.quiet)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -146,21 +146,19 @@ struct CoachInsightsView: View {
     // MARK: Phases
 
     private func phaseSection(_ p: CoachProfile) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "By phase")
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(p.phases) { s in
-                    PhaseBar(summary: s, isWeakest: s.phase == p.weakestPhase && p.phases.filter { $0.moveCount > 0 }.count > 1)
-                }
-                if !p.weakestTakeaway.isEmpty {
-                    Divider()
-                    Text(p.weakestTakeaway)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            ForEach(p.phases) { s in
+                PhaseBar(summary: s, isWeakest: s.phase == p.weakestPhase && p.phases.filter { $0.moveCount > 0 }.count > 1)
+                    .row()
             }
-            .row()
+            if !p.weakestTakeaway.isEmpty {
+                Text(p.weakestTakeaway)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+            }
         }
     }
 
@@ -170,43 +168,39 @@ struct CoachInsightsView: View {
     private func openingsSection(_ p: CoachProfile) -> some View {
         let all = openingSide == .white ? p.whiteOpenings : p.blackOpenings
         if !p.whiteOpenings.isEmpty || !p.blackOpenings.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: "Your openings")
                 Picker("Side", selection: $openingSide) {
                     Text("As White").tag(PieceColor.white)
                     Text("As Black").tag(PieceColor.black)
                 }
                 .pickerStyle(.segmented)
+                .padding(.top, 14)
                 .sensoryFeedback(.selection, trigger: openingSide)
 
                 if all.isEmpty {
                     Text("No analyzed games as \(openingSide == .white ? "White" : "Black") yet.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.quiet)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .row()
                 } else {
                     let shown = showAllOpenings ? all : Array(all.prefix(4))
-                    VStack(spacing: 0) {
-                        ForEach(Array(shown.enumerated()), id: \.element.id) { i, report in
-                            if i > 0 { Divider().padding(.leading, 4) }
-                            OpeningRow(report: report) {
-                                if let s = CoachLauncher.openingSession(report) {
-                                    Haptics.tap()
-                                    session = s
-                                }
+                    ForEach(shown) { report in
+                        OpeningRow(report: report) {
+                            if let s = CoachLauncher.openingSession(report) {
+                                Haptics.tap()
+                                session = s
                             }
-                            .padding(.vertical, 10)
                         }
+                        .row()
                     }
-                    .row()
                     if all.count > 4 {
                         Button(showAllOpenings ? "Show less" : "Show all \(all.count)") {
                             showAllOpenings.toggle()
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .tint(Theme.accent)
-                        .frame(maxWidth: .infinity)
+                        .buttonStyle(QuietButtonStyle())
+                        .padding(.top, 8)
                     }
                 }
             }
@@ -218,7 +212,7 @@ struct CoachInsightsView: View {
     @ViewBuilder
     private func focusSection(_ p: CoachProfile) -> some View {
         if !p.blindSpots.isEmpty || !p.mistakePuzzles.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: "Focus")
                 ForEach(p.blindSpots) { spot in
                     RowCard(symbol: spot.symbol, tint: spot.tint, title: spot.title, subtitle: spot.detail) {
@@ -251,24 +245,19 @@ private struct RecommendationCard: View {
     var action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Next for you")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(rec.title).font(.text(.title3, .semibold))
-                    Text(rec.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Next for you").font(.subheadline).foregroundStyle(Theme.quiet)
+                Text(rec.title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                Text(rec.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Button(rec.cta, action: action)
                 .buttonStyle(PrimaryButtonStyle())
         }
-        .row()
+        .panel()
     }
 }
 
@@ -277,36 +266,36 @@ private struct PhaseBar: View {
     let isWeakest: Bool
 
     private var tint: Color {
-        if summary.moveCount == 0 { return .secondary }
-        return isWeakest ? Theme.warning : Theme.accent
+        isWeakest && summary.moveCount > 0 ? Theme.warning : Theme.quiet
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: summary.phase.symbol)
                     .font(.subheadline)
                     .foregroundStyle(tint)
-                    .frame(width: 20)
-                Text(summary.phase.title).font(.subheadline.weight(.semibold))
+                    .frame(minWidth: 20)
+                Text(summary.phase.title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
                 if isWeakest {
                     Chip(text: "Focus", color: Theme.warning)
                 }
                 Spacer()
                 if summary.moveCount > 0 {
                     Text("\(Int(summary.averageAccuracy.rounded()))%")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .font(.number(.headline, .semibold))
+                        .foregroundStyle(isWeakest ? Theme.warning : Theme.ink)
                         .contentTransition(.numericText())
                 } else {
-                    Text("Not reached").font(.subheadline).foregroundStyle(.tertiary)
+                    Text("Not reached").font(.subheadline).foregroundStyle(Theme.quiet)
                 }
             }
             ProgressCapsule(value: summary.averageAccuracy, total: 100, color: tint)
                 .accessibilityLabel("\(summary.phase.title) accuracy \(Int(summary.averageAccuracy.rounded())) percent")
             if summary.moveCount > 0 {
                 Text(errorText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.quiet)
             }
         }
     }
@@ -328,23 +317,10 @@ private struct OpeningRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(report.name)
-                    .font(.body.weight(.semibold))
+                    .font(.text(.headline, .semibold))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
-                HStack(spacing: 6) {
-                    Text("\(report.gamesCount) game\(report.gamesCount == 1 ? "" : "s")")
-                    Text("·")
-                    Text("\(report.wins)–\(report.draws)–\(report.losses)")
-                        .monospacedDigit()
-                        .accessibilityLabel("\(report.wins) wins, \(report.draws) draws, \(report.losses) losses")
-                    if report.openingAccuracy > 0 {
-                        Text("·")
-                        Text("\(Int(report.openingAccuracy.rounded()))%")
-                            .monospacedDigit()
-                            .foregroundStyle(report.earlyErrors > 0 ? Theme.warning : .secondary)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                details.font(.footnote).foregroundStyle(Theme.quiet)
             }
             Spacer(minLength: 8)
             if !report.practicePuzzles.isEmpty {
@@ -353,5 +329,15 @@ private struct OpeningRow: View {
                     .accessibilityHint("Rehearse positions from your \(report.name) games")
             }
         }
+    }
+
+    /// One text, so it wraps between words at large sizes.
+    private var details: Text {
+        let score = Text("\(report.wins)–\(report.draws)–\(report.losses)").font(.number(.footnote))
+            .accessibilityLabel("\(report.wins) wins, \(report.draws) draws, \(report.losses) losses")
+        let base = Text("\(report.gamesCount) game\(report.gamesCount == 1 ? "" : "s") · ") + score
+        guard report.openingAccuracy > 0 else { return base }
+        return base + Text(" · ") + Text("\(Int(report.openingAccuracy.rounded()))%").font(.number(.footnote))
+            .foregroundStyle(report.earlyErrors > 0 ? Theme.warning : Theme.quiet)
     }
 }

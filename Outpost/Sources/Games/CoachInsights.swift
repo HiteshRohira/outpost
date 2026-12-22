@@ -513,7 +513,7 @@ enum CoachInsightsEngine {
                 detail: "\(eg.errors) endgame mistake\(eg.errors == 1 ? "" : "s") (\(Int(eg.averageAccuracy.rounded()))% accuracy).",
                 count: eg.errors,
                 symbol: unit?.symbol ?? GamePhase.endgame.symbol,
-                tint: weakestPhase == .endgame ? Theme.failure : Theme.warning,
+                tint: Theme.warning,
                 recommendedUnitId: unitId,
                 openingToPractice: nil
             ))
@@ -530,7 +530,7 @@ enum CoachInsightsEngine {
                 detail: "\(op.errors) early-game mistake\(op.errors == 1 ? "" : "s") across your openings.",
                 count: op.errors,
                 symbol: "book",
-                tint: weakestPhase == .opening ? Theme.failure : Theme.accent,
+                tint: Theme.warning,
                 recommendedUnitId: nil,
                 openingToPractice: topTroubled
             ))

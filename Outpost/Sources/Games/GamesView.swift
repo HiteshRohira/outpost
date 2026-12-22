@@ -38,6 +38,7 @@ struct GamesView: View {
                                 Label("Paste a link or PGN", systemImage: "doc.on.clipboard")
                             }
                             .buttonStyle(SecondaryButtonStyle())
+                            .padding(.top, 20)
                         }
                     } else {
                         CoachLine(list: list, profile: profile)
@@ -117,7 +118,7 @@ private struct CoachLine: View {
                 CoachBubble(text: Self.sentence(weakest))
                 NavigationLink("Show the numbers", value: CoachInsightsView.routeId)
                     .font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent)
-                    .padding(.leading, 14)
+                    .padding(.leading, 15)
             }
             .padding(.bottom, 20)
         }
@@ -153,13 +154,14 @@ private struct ReadingLine: View {
 /// What the game was about comes first. The result is a letter, the rest is small print.
 private struct GameRow: View {
     let game: ChessGame
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(game.result.letter)
-                .font(.move(.headline))
-                .foregroundStyle(game.result == .loss ? Theme.failure : game.result == .win ? Theme.accent : Theme.quiet)
-                .frame(width: 18)
+                .font(.number(.headline, .semibold))
+                .foregroundStyle(game.result.color)
+                .frame(minWidth: 18)
                 .accessibilityLabel(game.result.word)
             VStack(alignment: .leading, spacing: 4) {
                 Text(hasStory ? GameHeadline.sentence(game) : title)
@@ -167,7 +169,7 @@ private struct GameRow: View {
                     .foregroundStyle(Theme.ink)
                 HStack(spacing: 6) {
                     SideDot(color: game.userColor, size: 10)
-                    Text(detail).lineLimit(1)
+                    Text(detail).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 }
                 .font(.footnote)
                 .foregroundStyle(Theme.quiet)
@@ -203,14 +205,17 @@ private struct ErrorCard: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "wifi.exclamationmark").foregroundStyle(Theme.warning)
-            Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            Text(text).font(.subheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button(action: onDismiss) {
-                Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
+                    .frame(width: 32, height: 32).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")
         }
-        .row()
+        .panel(padding: 12)
+        .padding(.bottom, 16)
     }
 }
 
@@ -233,7 +238,8 @@ private struct UsernameCard: View {
             }
             ChessComHelp()
         }
-        .row()
+        .padding(.bottom, 20)
+        .overlay(alignment: .bottom) { Hairline() }
     }
 
     private func save() {
@@ -265,7 +271,7 @@ struct PasteImportSheet: View {
                 ZStack(alignment: .topLeading) {
                     TextEditor(text: $text)
                         .focused($focused)
-                        .font(.callout.monospaced())
+                        .font(.move(.callout, .regular))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .scrollContentBackground(.hidden)
@@ -273,7 +279,7 @@ struct PasteImportSheet: View {
                     if text.isEmpty {
                         Text("Game link, PGN or profile link")
                             .font(.callout)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Theme.quiet)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
                             .allowsHitTesting(false)
@@ -281,6 +287,7 @@ struct PasteImportSheet: View {
                 }
                 .frame(minHeight: 120)
                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
 
                 if let error {
                     Label(error, systemImage: "exclamationmark.circle")
@@ -295,7 +302,8 @@ struct PasteImportSheet: View {
                         guard let s = strings.first else { return }
                         Task { @MainActor in text = s; error = nil }
                     }
-                    .buttonBorderShape(.capsule)
+                    .buttonBorderShape(.roundedRectangle(radius: Theme.buttonRadius))
+                    .controlSize(.large)
                     .tint(Theme.accent)
 
                     Button(action: submit) {
@@ -307,7 +315,7 @@ struct PasteImportSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(Theme.page)
+            .page()
             .navigationTitle("Import a game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

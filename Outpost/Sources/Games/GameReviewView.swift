@@ -174,10 +174,9 @@ struct GameReviewView: View {
                 MoveRibbon(sans: parsed.sans, classes: analysis?.classes, userColor: game.userColor, first: parsed.positions[0], ply: $ply)
                 stepButton("chevron.right", label: "Next move", enabled: ply < parsed.moves.count) { go(ply + 1) }
             }
-            .frame(height: 48)
-            .overlay(alignment: .bottom) { Hairline() }
+            .background(alignment: .bottom) { Hairline() }
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     Text(summary(game)).font(.subheadline).foregroundStyle(Theme.quiet)
                     if let a = analysis {
                         if redoing { ownAnalysisStatus }
@@ -211,7 +210,7 @@ struct GameReviewView: View {
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 46, height: 48).contentShape(Rectangle())
+            Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled ? Theme.accent : Theme.line)
@@ -223,9 +222,10 @@ struct GameReviewView: View {
     @ViewBuilder
     private func notes(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
         if a.keyMoments.isEmpty {
-            Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
+            Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: a.keyMoments.count == 1 ? "The move to remember" : "Moves to remember")
                 ForEach(a.keyMoments) { m in
                     if parsed.moves.indices.contains(m.ply) {
@@ -270,68 +270,40 @@ struct GameReviewView: View {
 
     @ViewBuilder
     private var analysisStatus: some View {
-        if let b = batchOnThisGame {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Reading the game…").font(.text(.body))
-                    Spacer()
-                    Text("\(Int(b.gameProgress * 100))%")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                }
-                ProgressCapsule(value: b.gameProgress * 100, total: 100)
-                            }
-            .row()
-            .transition(.opacity)
-        } else if let p = games.soloProgress[gameId] {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Reading the game…").font(.text(.body))
-                    Spacer()
-                    Text("\(Int(p * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                ProgressCapsule(value: p * 100, total: 100)
-            }
-            .row()
-            .transition(.opacity)
-        } else {
-            ownAnalysisStatus
-        }
+        if let b = batchOnThisGame { reading(b.gameProgress) }
+        else if let p = games.soloProgress[gameId] { reading(p) }
+        else { ownAnalysisStatus }
     }
 
     @ViewBuilder
     private var ownAnalysisStatus: some View {
         switch analyzer.phase {
         case .failed:
-            VStack(spacing: 10) {
-                Text("Stockfish didn't finish.").font(.text(.body))
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Stockfish didn't finish.").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
                 Button("Try again") { retry += 1 }
                     .buttonStyle(SecondaryButtonStyle())
             }
-            .frame(maxWidth: .infinity)
-            .row()
         default:
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Reading the game…").font(.text(.body))
-                    Spacer()
-                    if analyzer.progress > 0, let rem = analyzer.estimatedRemainingSeconds {
-                        Text(AnalysisLevel.formatRemaining(rem))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .contentTransition(.numericText())
-                    }
-                    Text("\(Int(analyzer.progress * 100))%")
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                }
-                ProgressCapsule(value: analyzer.progress * 100, total: 100)
-            }
-            .row()
-            .transition(.opacity)
+            reading(analyzer.progress, remaining: analyzer.progress > 0 ? analyzer.estimatedRemainingSeconds : nil)
         }
+    }
+
+    private func reading(_ progress: Double, remaining: Double? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Reading the game…").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+                Group {
+                    if let remaining { Text(AnalysisLevel.formatRemaining(remaining)).font(.subheadline) }
+                    Text("\(Int(progress * 100))%").font(.number(.subheadline))
+                }
+                .foregroundStyle(Theme.quiet)
+                .contentTransition(.numericText())
+            }
+            ProgressCapsule(value: progress * 100, total: 100)
+        }
+        .transition(.opacity)
     }
 
     @ToolbarContentBuilder
@@ -416,7 +388,7 @@ struct GameReviewView: View {
         var marks: [Square: Color] = [:]
         if let a = analysis {
             if ply > 0, let cls = a.classes[safe: ply - 1], cls.symbol != nil {
-                marks[p.moves[ply - 1].to] = (cls.isError ? Theme.slip : Theme.gold).opacity(0.4)
+                marks[p.moves[ply - 1].to] = (cls.isError ? Theme.slip : Theme.warning).opacity(0.4)
             }
             if ply < p.moves.count, let cls = a.classes[safe: ply], cls.symbol != nil,
                let b = a.best[safe: ply] ?? nil, let m = Move(uci: b) {
@@ -499,7 +471,7 @@ private struct SideQuestion: View {
     }
 }
 
-/// The game's moves as one line you can scroll. Your mistakes are circled in red.
+/// The game's moves as one line you can scroll. Your mistakes are red on a red tint.
 struct MoveRibbon: View {
     let sans: [String]
     let classes: [MoveClass]?
@@ -516,7 +488,7 @@ struct MoveRibbon: View {
                         let white = (i + offset) % 2 == 0
                         if white || i == 0 {
                             Text("\(first.fullmoveNumber + (i + offset) / 2)\(white ? "." : "…")")
-                                .font(.text(.footnote)).foregroundStyle(Theme.quiet).padding(.leading, 8)
+                                .font(.number(.footnote, .regular)).foregroundStyle(Theme.quiet).padding(.leading, 8)
                         }
                         Button { ply = i + 1 } label: { cell(san, slip: isSlip(i, white: white), current: ply == i + 1) }
                             .buttonStyle(.plain)
@@ -528,7 +500,8 @@ struct MoveRibbon: View {
             .onAppear { proxy.scrollTo(ply, anchor: .center) }
             .onChange(of: ply) { _, p in withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo(p, anchor: .center) } }
         }
-        .frame(height: 44)
+        .frame(minHeight: 44)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func isSlip(_ i: Int, white: Bool) -> Bool {
@@ -541,10 +514,10 @@ struct MoveRibbon: View {
             .font(.move(.callout, current ? .bold : .regular))
             .foregroundStyle(slip ? Theme.failure : Theme.ink)
             .padding(.horizontal, 7)
-            .padding(.vertical, 5)
-            .overlay { if slip { Ellipse().strokeBorder(Theme.failure, lineWidth: 1.5) } }
-            .overlay(alignment: .bottom) { if current { Rectangle().fill(Theme.accent).frame(height: 2).offset(y: 5) } }
-            .frame(minHeight: 40)
+            .padding(.vertical, 4)
+            .background { if slip { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.failure.opacity(0.14)) } }
+            .frame(minHeight: 44)
+            .overlay(alignment: .bottom) { if current { Rectangle().fill(Theme.accent).frame(height: 2) } }
             .contentShape(Rectangle())
             .accessibilityLabel(slip ? "\(san), a mistake" : san)
             .accessibilityAddTraits(current ? .isSelected : [])
@@ -661,6 +634,9 @@ private struct MomentNote: View {
 
     @EnvironmentObject private var store: Store
 
+    /// Room for a three-digit move number, so the text lines up from note to note.
+    @ScaledMetric(relativeTo: .body) private var numberWidth: CGFloat = 32
+
     private var puzzleId: String { "game-\(game.id)-\(moment.ply)" }
     private var added: Bool { store.hasPersonal(puzzleId) }
 
@@ -669,13 +645,14 @@ private struct MomentNote: View {
         let best = Move(uci: moment.best).map { pos.san($0) } ?? moment.best
         VStack(alignment: .leading, spacing: 10) {
             Button(action: onJump) {
-                HStack(alignment: .top, spacing: 12) {
-                    Text("\(pos.fullmoveNumber)").font(.move(.subheadline)).foregroundStyle(Theme.failure)
-                        .frame(minWidth: 30, minHeight: 30)
-                        .overlay(Circle().strokeBorder(Theme.failure, lineWidth: 1.4))
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("\(pos.fullmoveNumber)").font(.number(.body)).foregroundStyle(Theme.quiet)
+                        .frame(width: numberWidth, alignment: .leading)
                     VStack(alignment: .leading, spacing: 4) {
-                        (Text(parsed.sans[moment.ply]).font(.move(.body)).foregroundStyle(Theme.failure).strikethrough()
-                         + Text("  ") + Text(best).font(.move(.body, .semibold)).foregroundStyle(Theme.accent))
+                        (Text(parsed.sans[moment.ply]).font(.move(.body)).foregroundStyle(Theme.failure)
+                         + Text("  ") + Text(Image(systemName: "arrow.right")).font(.caption.weight(.semibold)).foregroundStyle(Theme.quiet)
+                         + Text("  ") + Text(best).font(.move(.body, .semibold)).foregroundStyle(Theme.success))
+                            .accessibilityLabel("You played \(parsed.sans[moment.ply]), \(best) was better")
                         Text(moment.why).font(.text(.body)).foregroundStyle(Theme.ink)
                         if let r = moment.refutation { Text(r).font(.text(.subheadline)).foregroundStyle(Theme.quiet) }
                     }
@@ -702,12 +679,13 @@ private struct MomentNote: View {
                         Button("Practice \(unit.title.lowercased())") { onTrain(unit) }.buttonStyle(SmallButtonStyle())
                     }
                 }
-                .padding(.leading, 42)
+                .padding(.leading, numberWidth + 12)
+                .padding(.trailing, 16)
             }
+            .padding(.trailing, -16)
         }
-        .padding(.vertical, 12)
+        .row()
         .background(isShown ? Theme.accentSoft.padding(.horizontal, -16) : nil)
-        .overlay(alignment: .top) { Hairline() }
         .animation(.smooth(duration: 0.25), value: added)
     }
 
