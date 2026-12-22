@@ -4,6 +4,7 @@ import SwiftUI
 struct AnalysisSettingsView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var games: GamesStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var benchmarking = false
     @State private var waiting = false
     @State private var benchFailed = false
@@ -13,16 +14,15 @@ struct AnalysisSettingsView: View {
     private var benchmarkMs: Double? { store.state.settings.benchmarkMsPerMove }
 
     var body: some View {
-        List {
-            Group {
-                Section {
-                    speedCard
-                        .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-                } header: {
-                    Text("This iPhone")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeader(title: "This iPhone")
+                    speed.row()
                 }
 
-                Section {
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeader(title: "Analysis strength")
                     ForEach(AnalysisLevel.allCases) { level in
                         Button { select(level) } label: {
                             AnalysisLevelRow(
@@ -31,18 +31,17 @@ struct AnalysisSettingsView: View {
                                 benchmarkMs: benchmarkMs
                             )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                     }
-                } header: {
-                    Text("Analysis strength")
-                } footer: {
                     Text("Estimated times are for a typical 40-move game on this device. Changing strength applies to new reviews; you can re-analyze any game from its review screen.")
+                        .settingNote()
                 }
             }
-            .listRowBackground(Theme.panel)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
         }
-        .listStyle(.insetGrouped)
-        .pageList()
+        .page()
         .navigationTitle("Analysis")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -56,36 +55,28 @@ struct AnalysisSettingsView: View {
         }
     }
 
-    private var speedCard: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(tierTint.opacity(0.14))
-                    .frame(width: 44, height: 44)
-                if benchmarking {
-                    ProgressView()
-                } else {
-                    Image(systemName: "gauge.with.dots.needle.67percent")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(tierTint)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 3) {
+    private var speed: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
+                    if benchmarking { ProgressView().controlSize(.small) }
                     Text(benchmarking ? (waiting ? "Waiting for your games" : "Testing speed…") : speedHeadline)
-                        .font(.subheadline.weight(.semibold))
+                        .font(benchmarking || benchmarkMs == nil ? .text(.headline, .semibold) : .number(.headline, .semibold))
+                        .foregroundStyle(Theme.ink)
                     if !benchmarking, let ms = benchmarkMs {
-                        Chip(text: DeviceSpeedTier(benchmarkMsPerMove: ms).rawValue, color: tierTint)
+                        let tier = DeviceSpeedTier(benchmarkMsPerMove: ms)
+                        Chip(text: tier.rawValue, color: tint(tier))
                     }
                 }
                 Text(speedSubtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 4)
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
 
             if !benchmarking {
                 Button("Re-test") {
@@ -95,15 +86,14 @@ struct AnalysisSettingsView: View {
                 .buttonStyle(SmallButtonStyle())
             }
         }
+        .frame(minHeight: 44)
     }
 
-    private var tierTint: Color {
-        guard let ms = benchmarkMs else { return Theme.accent }
-        switch DeviceSpeedTier(benchmarkMsPerMove: ms) {
-        case .veryFast: return Theme.success
-        case .fast: return Theme.accent
-        case .standard: return Theme.accent
-        case .steady: return Theme.warning
+    private func tint(_ tier: DeviceSpeedTier) -> Color {
+        switch tier {
+        case .veryFast, .fast: Theme.success
+        case .standard: Theme.quiet
+        case .steady: Theme.warning
         }
     }
 
@@ -165,54 +155,42 @@ private struct AnalysisLevelRow: View {
     let level: AnalysisLevel
     let selected: Bool
     let benchmarkMs: Double?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let est = AnalysisLevel.formatDuration(level.estimatedSeconds(plies: 80, benchmarkMsPerMove: benchmarkMs))
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(level.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text("Depth \(level.depth)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background((selected ? Theme.accent : Color.secondary).opacity(0.13), in: Capsule())
-                Spacer(minLength: 8)
-                Text(est)
-                    .font(.subheadline.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                Image(systemName: "checkmark")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Theme.accent)
-                    .opacity(selected ? 1 : 0)
-            }
-
+        let heading = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        HStack(alignment: .top, spacing: 14) {
+            RoundMark(kind: selected ? .chosen : .empty, size: 18)
+                .padding(.top, 2)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .top, spacing: 6) {
-                    Text("Catches:")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.success)
-                    Text(level.catches)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                heading {
+                    Text(level.title)
+                        .font(.text(.headline, .semibold))
+                        .foregroundStyle(Theme.ink)
+                    Text("Depth \(level.depth)")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.quiet)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text(est)
+                        .font(.number(.subheadline))
+                        .foregroundStyle(Theme.ink)
                 }
-                HStack(alignment: .top, spacing: 6) {
-                    Text("May miss:")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text(level.mayMiss)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                detail("Catches:", level.catches)
+                detail("May miss:", level.mayMiss)
             }
         }
-        .padding(.vertical, 4)
+        .row()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func detail(_ label: String, _ text: String) -> some View {
+        (Text(label).fontWeight(.medium).foregroundStyle(Theme.ink) + Text(" " + text).foregroundStyle(Theme.quiet))
+            .font(.footnote)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

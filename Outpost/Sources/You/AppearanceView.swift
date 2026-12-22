@@ -5,60 +5,62 @@ import UniformTypeIdentifiers
 struct AppearanceView: View {
     @ObservedObject private var appearance = Appearance.shared
     @State private var importing = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // A list, not a scroll view, so added pieces can be swiped away.
         List {
             Group {
-                Section {
-                    AppearancePreview()
-                        .frame(maxWidth: 340)
-                        .frame(maxWidth: .infinity)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                        .listRowBackground(Color.clear)
-                }
+                AppearancePreview()
+                    .padding(.top, 8)
 
-                Section("Board") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
-                        ForEach(BoardTheme.builtIns) { theme in
-                            swatchButton(theme)
-                        }
-                        ForEach(appearance.importedBoards) { theme in
-                            swatchButton(theme)
-                                .contextMenu {
-                                    Button("Delete", systemImage: "trash", role: .destructive) { appearance.deleteBoard(theme.id) }
-                                }
-                        }
+                SectionHeader(title: "Board")
+                    .padding(.top, 28)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 130 : 76), spacing: 8, alignment: .top)], spacing: 16) {
+                    ForEach(BoardTheme.builtIns) { theme in
+                        swatchButton(theme)
                     }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .listRowInsets(EdgeInsets())
-                }
-
-                Section("Pieces") {
-                    ForEach(appearance.pieceSets) { set in
-                        Button { select(pieces: set.id) } label: {
-                            PieceSetRow(set: set, selected: set.id == appearance.pieceSetId)
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions {
-                            if !set.builtIn {
-                                Button("Delete", systemImage: "trash", role: .destructive) { appearance.deletePieceSet(set.id) }
+                    ForEach(appearance.importedBoards) { theme in
+                        swatchButton(theme)
+                            .contextMenu {
+                                Button("Delete", systemImage: "trash", role: .destructive) { appearance.deleteBoard(theme.id) }
                             }
+                    }
+                }
+                .padding(.top, 14)
+
+                SectionHeader(title: "Pieces")
+                    .padding(.top, 32)
+                ForEach(appearance.pieceSets) { set in
+                    Button { select(pieces: set.id) } label: {
+                        PieceSetRow(set: set, selected: set.id == appearance.pieceSetId)
+                    }
+                    .buttonStyle(.plain)
+                    .swipeActions {
+                        if !set.builtIn {
+                            Button("Delete", systemImage: "trash", role: .destructive) { appearance.deletePieceSet(set.id) }
+                                .tint(Theme.failure)
                         }
                     }
                 }
 
-                Section {
+                VStack(alignment: .leading, spacing: 0) {
                     Button { importing = true } label: {
                         Label("Add a pack", systemImage: "square.and.arrow.down")
                     }
-                } footer: {
+                    .buttonStyle(SecondaryButtonStyle())
                     Text("Or AirDrop a .chesspack file to this iPhone.")
+                        .settingNote()
                 }
+                .padding(.top, 24)
+                .padding(.bottom, 32)
             }
-            .listRowBackground(Theme.panel)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 0)
         .pageList()
         .onDisappear { appearance.trimCache() }
         .navigationTitle("Board & pieces")
@@ -96,7 +98,6 @@ struct AppearancePreview: View {
     private static let position = Position(fen: "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5") ?? .start
     var body: some View {
         MiniBoard(position: Self.position, lastMove: Move(uci: "f8c5"))
-            .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
             .accessibilityLabel("Preview of the chosen board and pieces")
     }
 }
@@ -113,14 +114,14 @@ struct BoardSwatch: View {
                 HStack(spacing: 0) { theme.darkColor; theme.lightColor }
             }
             .overlay {
-                appearance.image("wN").resizable().interpolation(.high).padding(14)
+                appearance.image("wN").resizable().interpolation(.high).scaleEffect(0.62)
             }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(3)
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.boardRadius, style: .continuous))
+            .padding(4)
             .overlay {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2.5)
+                RoundedRectangle(cornerRadius: Theme.boardRadius + 4, style: .continuous)
+                    .strokeBorder(selected ? Theme.accent : .clear, lineWidth: 2)
             }
             .overlay(alignment: .topTrailing) {
                 // Boards added from a pack (touch and hold to delete).
@@ -134,10 +135,11 @@ struct BoardSwatch: View {
             }
             Text(theme.name)
                 .font(.caption.weight(selected ? .semibold : .regular))
-                .foregroundStyle(selected ? .primary : .secondary)
+                .foregroundStyle(selected ? Theme.ink : Theme.quiet)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .frame(width: 76)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(theme.name) board")
@@ -150,35 +152,41 @@ struct PieceSetRow: View {
     let set: PieceSetInfo
     let selected: Bool
     @ObservedObject private var appearance = Appearance.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
     private static let sample = ["wK", "wQ", "wN", "bK", "bQ", "bN"]
 
     var body: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 0) {
-                ForEach(Array(Self.sample.enumerated()), id: \.offset) { i, code in
-                    ZStack {
-                        (i % 2 == 0 ? appearance.board.lightColor : appearance.board.darkColor)
-                        appearance.image(code, set: set.id).resizable().interpolation(.high)
-                    }
-                    .frame(width: 30, height: 30)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(set.name).font(.subheadline.weight(selected ? .semibold : .regular))
-                if !set.builtIn { Text("Added").font(.caption2).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 4)
-            Image(systemName: "checkmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(Theme.accent)
-                .opacity(selected ? 1 : 0)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
+        HStack(spacing: 14) {
+            RoundMark(kind: selected ? .chosen : .empty, size: 18)
+            layout { sampleStrip; name }
         }
-        .padding(.vertical, 2)
+        .settingRow()
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(set.name) pieces")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var sampleStrip: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(Self.sample.enumerated()), id: \.offset) { i, code in
+                ZStack {
+                    (i % 2 == 0 ? appearance.board.lightColor : appearance.board.darkColor)
+                    appearance.image(code, set: set.id).resizable().interpolation(.high)
+                }
+                .frame(width: 30, height: 30)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    }
+
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(set.name).font(.text(.body, selected ? .semibold : .regular)).foregroundStyle(Theme.ink)
+            if !set.builtIn { Text("Added").font(.caption).foregroundStyle(Theme.quiet) }
+        }
     }
 }
 
@@ -193,10 +201,11 @@ struct PackImportedSheet: View {
             ScrollView {
                 VStack(spacing: 18) {
                     VStack(spacing: 4) {
-                        Text(result.title).font(.title3.bold()).multilineTextAlignment(.center)
-                        Text(summary).font(.subheadline).foregroundStyle(.secondary)
+                        Text(result.title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                        Text(summary).font(.subheadline).foregroundStyle(Theme.quiet)
                     }
-                    .padding(.top, 28)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 32)
                     AppearancePreview()
                         .frame(maxWidth: 340)
                 }
@@ -216,8 +225,9 @@ struct PackImportedSheet: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
         .padding(.bottom, 12)
+        .page()
     }
 
     private var summary: String {

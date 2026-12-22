@@ -10,93 +10,111 @@ struct YouView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Group {
-                    Section {
-                        ratingHeader
-                            .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-                    }
-
-                    Section {
-                        HStack {
-                            ChessComUsernameField(text: $username, boxed: false, onSubmit: saveUsername)
-                            if username != store.state.settings.username {
-                                Button("Save", action: saveUsername).font(.subheadline.bold())
-                                    .disabled(!username.isEmpty && ChessComProfile.username(from: username) == nil)
-                            }
-                        }
-                        ChessComHelp().padding(.vertical, 2)
-                    } header: {
-                        Text("chess.com")
-                    }
-
-                    Section {
-                        Toggle("Turn my games into practice", isOn: Binding(get: { store.state.settings.autoPractice }, set: { on in
-                            store.state.settings.autoPractice = on
-                            // Start over with the right games, or stop.
-                            if games.batchIsQuiet { games.cancelBatchAnalysis() }
-                            AutoPractice.run(store: store, games: games)
-                        }))
-                    } header: {
-                        Text("Games")
-                    } footer: {
-                        Text("Reads your new games on this phone and adds your biggest mistakes to the Daily mix. Pauses in Low Power Mode.")
-                    }
-
-                    Section("Settings") {
-                        NavigationLink {
-                            AppearanceView()
-                        } label: {
-                            AppearanceRowLabel()
-                        }
-                        NavigationLink {
-                            AnalysisSettingsView()
-                        } label: {
-                            HStack {
-                                Text("Analysis")
-                                Spacer()
-                                Text("\(store.state.settings.analysisLevel.title)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Toggle("Light mode", isOn: Binding(get: { store.state.settings.lightMode },
-                                                           set: { store.state.settings.lightMode = $0 }))
-                        Toggle("Board coordinates", isOn: Binding(get: { store.state.settings.showCoordinates },
-                                                                  set: { store.state.settings.showCoordinates = $0 }))
-                        Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
-                        Toggle("Sounds", isOn: Binding(get: { store.state.settings.sounds }, set: { store.setSounds($0) }))
-                        Button("Reset progress", role: .destructive) { confirmReset = true }
-                            .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
-                                Button("Reset", role: .destructive) {
-                                    Haptics.warning()
-                                    dismiss()
-                                    store.resetProgress()
-                                }
-                            } message: {
-                                Text("Levels, ratings and reviews will be cleared.")
-                            }
-                    }
-
-                    Section {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Outpost \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
-                            Text("Puzzles and opening data from Lichess (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
-                                .foregroundStyle(.secondary)
-                        }
-                        .font(.caption)
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 32) {
+                    ratingHeader
+                    chessCom
+                    gamesSection
+                    settings
+                    about
                 }
-                .listRowBackground(Theme.panel)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 32)
             }
-            .listStyle(.insetGrouped)
-            .pageList()
+            .page()
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onAppear { username = store.state.settings.username }
             .onChange(of: store.state.settings.username) { _, u in username = u }
         }
+    }
+
+    private var chessCom: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader(title: "chess.com")
+            HStack(alignment: .top, spacing: 8) {
+                ChessComUsernameField(text: $username, onSubmit: saveUsername)
+                if username != store.state.settings.username {
+                    Button("Save", action: saveUsername)
+                        .buttonStyle(SmallButtonStyle(filled: true))
+                        .disabled(!username.isEmpty && ChessComProfile.username(from: username) == nil)
+                        .frame(minHeight: 53)
+                }
+            }
+            ChessComHelp()
+        }
+    }
+
+    private var gamesSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Games")
+            Toggle("Turn my games into practice", isOn: Binding(get: { store.state.settings.autoPractice }, set: { on in
+                store.state.settings.autoPractice = on
+                // Start over with the right games, or stop.
+                if games.batchIsQuiet { games.cancelBatchAnalysis() }
+                AutoPractice.run(store: store, games: games)
+            }))
+            .switchRow()
+            Text("Reads your new games on this phone and adds your biggest mistakes to the Daily mix. Pauses in Low Power Mode.")
+                .settingNote()
+        }
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Settings")
+            Toggle("Light mode", isOn: $store.state.settings.lightMode)
+                .switchRow()
+            NavigationLink {
+                AppearanceView()
+            } label: {
+                SettingLink(title: "Board & pieces") { AppearanceThumbnail() }
+            }
+            .buttonStyle(PressableStyle())
+            Toggle("Board coordinates", isOn: $store.state.settings.showCoordinates)
+                .switchRow()
+            NavigationLink {
+                AnalysisSettingsView()
+            } label: {
+                SettingLink(title: "Analysis") {
+                    Text(store.state.settings.analysisLevel.title).font(.subheadline).foregroundStyle(Theme.quiet)
+                }
+            }
+            .buttonStyle(PressableStyle())
+            Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
+                .switchRow()
+            Toggle("Sounds", isOn: Binding(get: { store.state.settings.sounds }, set: { store.setSounds($0) }))
+                .switchRow()
+            Button(role: .destructive) { confirmReset = true } label: {
+                Text("Reset progress")
+                    .foregroundStyle(Theme.failure)
+                    .settingRow()
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .confirmationDialog("Reset all progress?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Reset", role: .destructive) {
+                    Haptics.warning()
+                    dismiss()
+                    store.resetProgress()
+                }
+            } message: {
+                Text("Levels, ratings and reviews will be cleared.")
+            }
+        }
+    }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Outpost \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                .foregroundStyle(Theme.ink)
+            Text("Puzzles and opening data from Lichess (CC0). Analysis by Stockfish (GPL). Sparring by Maia-2 (MIT, CSSLab).")
+                .foregroundStyle(Theme.quiet)
+        }
+        .font(.footnote)
     }
 
     private func saveUsername() {
@@ -110,28 +128,27 @@ struct YouView: View {
 
     private var ratingHeader: some View {
         let history = store.state.ratingHistory
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Puzzle rating").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Puzzle rating").font(.subheadline).foregroundStyle(Theme.quiet)
                     Text(verbatim: "\(Int(store.state.rating.rounded()))")
-                        .font(.text(.largeTitle, .semibold))
+                        .font(.number(.largeTitle, .semibold))
+                        .foregroundStyle(Theme.ink)
                         .contentTransition(.numericText())
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(store.streak) day\(store.streak == 1 ? "" : "s")").font(.text(.headline, .semibold))
+                    Text("\(store.streak) day\(store.streak == 1 ? "" : "s")").font(.number(.headline, .semibold)).foregroundStyle(Theme.ink)
                     Text("in a row").font(.footnote).foregroundStyle(Theme.quiet)
                 }
             }
             if history.count >= 3 {
                 Chart(Array(history.suffix(120).enumerated()), id: \.offset) { i, p in
                     LineMark(x: .value("n", i), y: .value("Rating", p.rating))
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
                         .foregroundStyle(Theme.accent)
-                    AreaMark(x: .value("n", i), yStart: .value("min", minY(history)), yEnd: .value("Rating", p.rating))
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.25), .clear], startPoint: .top, endPoint: .bottom))
                 }
                 .chartXAxis(.hidden)
                 .chartYScale(domain: minY(history)...maxY(history))
@@ -139,9 +156,11 @@ struct YouView: View {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) {
                         AxisGridLine().foregroundStyle(Theme.line)
                         AxisValueLabel(format: FloatingPointFormatStyle<Double>().grouping(.never))
+                            .font(.number(.caption2))
+                            .foregroundStyle(Theme.quiet)
                     }
                 }
-                .frame(height: 90)
+                .frame(height: 96)
             }
         }
     }
@@ -150,20 +169,52 @@ struct YouView: View {
     private func maxY(_ h: [RatingPoint]) -> Double { (h.suffix(120).map(\.rating).max() ?? 100) + 20 }
 }
 
-/// Settings row: "Board & pieces" with the current set on the current board.
-struct AppearanceRowLabel: View {
+/// A settings line that opens another page.
+private struct SettingLink<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .foregroundStyle(Theme.ink)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            trailing()
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.quiet)
+                .accessibilityHidden(true)
+        }
+        .settingRow()
+        .contentShape(Rectangle())
+    }
+}
+
+/// The current pieces on the current board.
+private struct AppearanceThumbnail: View {
     @ObservedObject private var appearance = Appearance.shared
     var body: some View {
-        HStack {
-            Text("Board & pieces")
-            Spacer()
-            HStack(spacing: 0) {
-                ZStack { appearance.board.lightColor; appearance.image("wN").resizable().interpolation(.high) }
-                ZStack { appearance.board.darkColor; appearance.image("bQ").resizable().interpolation(.high) }
-            }
-            .frame(width: 52, height: 26)
-            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .accessibilityHidden(true)
+        HStack(spacing: 0) {
+            ZStack { appearance.board.lightColor; appearance.image("wN").resizable().interpolation(.high) }
+            ZStack { appearance.board.darkColor; appearance.image("bQ").resizable().interpolation(.high) }
         }
+        .frame(width: 56, height: 28)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A line of settings. The same height with a switch, a picture or only words in it.
+    func settingRow() -> some View { frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).row() }
+    /// The system draws a switch 2 points wider than it says it is.
+    func switchRow() -> some View { padding(.trailing, 2).settingRow() }
+    /// Explains the lines above it.
+    func settingNote() -> some View {
+        font(.footnote)
+            .foregroundStyle(Theme.quiet)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 10)
     }
 }

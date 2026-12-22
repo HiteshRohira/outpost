@@ -3,7 +3,6 @@ import SwiftUI
 struct OnboardingView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var router: Router
-    @ObservedObject private var appearance = Appearance.shared
     @State private var page = 0
     @State private var experience: Int?
     @State private var username = ""
@@ -25,7 +24,7 @@ struct OnboardingView: View {
                         .frame(height: 2)
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
             .padding(.top, 12)
             .animation(.smooth, value: page)
 
@@ -39,10 +38,11 @@ struct OnboardingView: View {
             .frame(maxHeight: .infinity)
 
             footer
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 12)
         }
-        .background(Theme.page.ignoresSafeArea())
+        .page()
         // Kept through "Reset progress", or shared in before this page opened.
         .onAppear { if username.isEmpty { username = store.state.settings.username } }
         .onChange(of: store.state.settings.username) { _, u in if !u.isEmpty { username = u } }
@@ -61,42 +61,35 @@ struct OnboardingView: View {
     }
 
     private var welcome: some View {
-        VStack(spacing: 28) {
-            Spacer()
-            HStack(spacing: -18) {
-                appearance.image("wN").resizable().interpolation(.high).frame(width: 120, height: 120)
-                    .rotationEffect(.degrees(-6))
-                appearance.image("bQ").resizable().interpolation(.high).frame(width: 120, height: 120)
-                    .rotationEffect(.degrees(6))
-            }
-            .padding(26)
-            .background(
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) { appearance.board.lightColor; appearance.board.darkColor }
-                    HStack(spacing: 0) { appearance.board.darkColor; appearance.board.lightColor }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
-            )
-            VStack(spacing: 10) {
-                Text("Learn your openings\nby playing them.")
-                    .font(.text(.title, .bold))
-                    .multilineTextAlignment(.center)
-                Text("Short rounds against a partner who plays like a person, then the one move to fix.")
-                    .multilineTextAlignment(.center)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Spacer()
+        // The board gives way first. Text too large even for that scrolls.
+        ViewThatFits(in: .vertical) {
+            welcomeContent
+            ScrollView { welcomeContent }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
+    }
+
+    private var welcomeContent: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            AppearancePreview()
+                .frame(minHeight: 180, idealHeight: 260)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Learn your openings\nby playing them.")
+                    .font(.text(.title, .semibold))
+                    .foregroundStyle(Theme.ink)
+                Text("Short rounds against a partner who plays like a person, then the one move to fix.")
+                    .foregroundStyle(Theme.quiet)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 20)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var experiencePage: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Spacer().frame(height: 24)
-            Text("How much chess do you know?")
-                .font(.text(.title2, .bold))
+        questionPage("How much chess do you know?") {
             VStack(spacing: 0) {
                 ForEach(levels.indices, id: \.self) { i in
                     Button {
@@ -109,7 +102,7 @@ struct OnboardingView: View {
                                 Text(levels[i].0).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
                                 Text(levels[i].1).font(.subheadline).foregroundStyle(Theme.quiet)
                             }
-                            Spacer()
+                            .multilineTextAlignment(.leading)
                         }
                         .row()
                         .contentShape(Rectangle())
@@ -118,26 +111,33 @@ struct OnboardingView: View {
                     .accessibilityAddTraits(experience == i ? .isSelected : [])
                 }
             }
-            Spacer()
         }
-        .padding(.horizontal, 24)
     }
 
     private var usernamePage: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer().frame(height: 24)
-            Text("Play on chess.com?")
-                .font(.text(.title2, .bold))
+        questionPage("Play on chess.com?") {
             Text("Add your username and your games show up here to look back at. You can do this later too.")
-                .foregroundStyle(.secondary)
-            ChessComUsernameField(text: $username, boxed: false, onSubmit: finish)
+                .foregroundStyle(Theme.quiet)
+            ChessComUsernameField(text: $username, onSubmit: finish)
                 .focused($focused)
-                .padding(14)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
             ChessComHelp()
-            Spacer()
         }
-        .padding(.horizontal, 24)
+    }
+
+    private func questionPage<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(title)
+                    .font(.text(.title2, .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                content()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     private var footer: some View {
@@ -152,7 +152,11 @@ struct OnboardingView: View {
             if page > 0 {
                 Button("Back") { focused = false; withAnimation(.smooth(duration: 0.35)) { page -= 1 } }.buttonStyle(QuietButtonStyle())
             } else {
-                Color.clear.frame(height: 36)
+                Toggle("Light mode", isOn: $store.state.settings.lightMode)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.quiet)
+                    .fixedSize()
+                    .frame(minHeight: 36)
             }
         }
     }

@@ -4,7 +4,6 @@ import SwiftUI
 /// (system Paste button, no permission prompt) or shared into the app.
 struct ChessComUsernameField: View {
     @Binding var text: String
-    var boxed = true
     var onSubmit: () -> Void = {}
 
     @State private var resolving = false
@@ -14,8 +13,8 @@ struct ChessComUsernameField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(systemName: "at").foregroundStyle(.secondary)
-                TextField("Username or profile link", text: $text)
+                Image(systemName: "at").foregroundStyle(Theme.quiet)
+                TextField("Username or profile link", text: $text, prompt: Text("Username or profile link").foregroundStyle(Theme.quiet))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.username)
@@ -37,15 +36,10 @@ struct ChessComUsernameField: View {
                     .controlSize(.small)
                 }
             }
-            .padding(.horizontal, boxed ? 12 : 0)
-            .padding(.vertical, boxed ? 8 : 0)
-            .background {
-                if boxed {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.track)
-                }
-            }
+            .frame(minHeight: 28)
+            .panel(padding: 10)
             if let problem = problem ?? nameProblem {
-                Text(problem).font(.caption).foregroundStyle(Theme.warning)
+                Text(problem).font(.footnote).foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -96,12 +90,12 @@ struct ChessComHelp: View {
         VStack(alignment: .leading, spacing: 8) {
             Link(destination: ChessComProfile.openURL) {
                 Label("Open chess.com", systemImage: "arrow.up.forward.app")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.text(.subheadline, .semibold))
             }
             .tint(Theme.accent)
             Text("Share your chess.com profile to Outpost, or copy its link and paste it here.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.footnote)
+                .foregroundStyle(Theme.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
