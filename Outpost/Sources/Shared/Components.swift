@@ -117,12 +117,12 @@ struct EmptyStateView: View {
         VStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 40, weight: .light))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.quiet)
                 .padding(.bottom, 4)
             Text(title).font(.text(.title3, .semibold)).multilineTextAlignment(.center)
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.quiet)
                 .multilineTextAlignment(.center)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -211,9 +211,9 @@ struct RowCard<Trailing: View>: View {
                 .foregroundStyle(tint)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(4)
+                    Text(subtitle).font(.subheadline).foregroundStyle(Theme.quiet).lineLimit(4)
                 }
             }
             Spacer(minLength: 8)
@@ -230,7 +230,7 @@ extension RowCard where Trailing == AnyView {
         self.tint = tint
         self.title = title
         self.subtitle = subtitle
-        self.trailing = { AnyView(Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)) }
+        self.trailing = { AnyView(Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)) }
     }
 }
 
