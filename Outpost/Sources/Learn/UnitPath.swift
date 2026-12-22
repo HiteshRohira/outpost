@@ -65,21 +65,18 @@ struct StageSection: View {
                 }
                 Spacer()
                 if doneCount > 0 {
-                    Text("\(doneCount) of \(totalCount) done").font(.caption).foregroundStyle(.secondary)
+                    Text("\(doneCount) / \(totalCount)").font(.number(.subheadline)).foregroundStyle(Theme.quiet)
+                        .accessibilityLabel("\(doneCount) of \(totalCount) done")
                 }
             }
-            .padding(.bottom, 6)
-            VStack(spacing: 0) {
-                ForEach(Array(units.enumerated()), id: \.element.id) { i, unit in
-                    NavigationLink(value: unit.id) {
-                        PathNode(unit: unit, isFirst: i == 0, isLast: i == units.count - 1)
-                    }
+            .padding(.bottom, 4)
+            ForEach(units) { unit in
+                NavigationLink(value: unit.id) { UnitRow(unit: unit) }
                     .buttonStyle(PressableStyle())
                     .id(unit.id)
-                }
             }
         }
-        .row()
+        .padding(.top, 14)
     }
 }
 
@@ -93,25 +90,24 @@ struct FoldedUnits: View {
     @Binding var isExpanded: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
             Button {
                 Haptics.tap()
                 withAnimation(.smooth(duration: 0.3)) { isExpanded.toggle() }
             } label: {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     Image(systemName: symbol)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(tint)
-                        .frame(width: 24)
+                        .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                        Text(subtitle)
-                            .font(.subheadline).foregroundStyle(.secondary)
+                        Text(title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                        Text(subtitle).font(.subheadline).foregroundStyle(Theme.quiet)
                     }
                     Spacer()
                     Image(systemName: "chevron.down")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.quiet)
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
                 .row()
@@ -133,60 +129,48 @@ struct FoldedUnits: View {
     }
 }
 
-struct PathNode: View {
+struct UnitRow: View {
     let unit: Unit
-    let isFirst: Bool
-    let isLast: Bool
     @EnvironmentObject private var store: Store
 
     var body: some View {
         let state = store.unitState(unit)
         let up = store.progress(unit)
         HStack(spacing: 14) {
-            UnitIcon(unit: unit, state: state, size: 40)
-                // A gap between the icon and the path line.
-                .background(Circle().fill(Theme.page).padding(-5))
-                .frame(width: 44)
+            Image(systemName: state == .done ? "checkmark" : unit.symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(state == .next ? Theme.accent : state == .done ? Theme.success : Theme.quiet)
+                .frame(width: 28)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(unit.title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Theme.ink)
-                HStack(spacing: 8) {
-                    if unit.isRulesUnit {
-                        Text(up.level >= 3 ? "Done" : unit.subtitle).font(.caption).foregroundStyle(.secondary)
-                    } else if up.level == 0 {
-                        Text(unit.subtitle).font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        LevelDots(level: up.level, size: 6)
+                Text(unit.title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                if unit.isRulesUnit {
+                    detail(up.level >= 3 ? "Done" : unit.subtitle)
+                } else if up.level == 0 {
+                    detail(unit.subtitle)
+                } else {
+                    HStack(spacing: 10) {
+                        LevelDots(level: up.level)
                         if up.weakSpot {
-                            Text("Weak spot").font(.caption2.weight(.bold)).foregroundStyle(Theme.warning)
+                            Text("Weak spot").font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
                         } else if Mastery.isCheckDue(up, now: Date()) {
-                            Text("Check-up due").font(.caption2.weight(.bold)).foregroundStyle(Theme.accent)
+                            detail("Check-up due")
                         }
                     }
+                    .frame(minHeight: 20)
                 }
             }
-            Spacer()
-            if state == .next {
-                Text("Next").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-            } else {
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            if state == .next { Text("Next").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
         }
-        .padding(.vertical, 6)
-        .frame(minHeight: 66)
-        // Behind the row, so the line always runs its full height even when large text makes it taller.
-        .background(alignment: .leading) {
-            VStack(spacing: 0) {
-                Rectangle().fill(isFirst ? .clear : Theme.line).frame(width: 1.5)
-                Rectangle().fill(isLast ? .clear : Theme.line).frame(width: 1.5)
-            }
-            .frame(width: 44)
-        }
+        .row()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
+    private func detail(_ text: String) -> some View { Text(text).font(.subheadline).foregroundStyle(Theme.quiet) }
 }
 
 // MARK: - Unit page
@@ -200,26 +184,25 @@ struct UnitDetailView: View {
     var body: some View {
         let up = store.progress(unit)
         ScrollView {
-            VStack(spacing: 18) {
-                VStack(spacing: 10) {
-                    UnitIcon(unit: unit, state: .next, size: 72)
-                        .padding(.top, 8)
-                    Text(unit.title).font(.text(.title, .bold))
-                    Text(unit.subtitle).foregroundStyle(Theme.quiet)
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(unit.title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(unit.subtitle).font(.subheadline).foregroundStyle(Theme.quiet)
                 }
 
-                CoachBubble(text: unit.keyIdea).padding(.vertical, 6)
+                CoachBubble(text: unit.keyIdea)
 
-                if !unit.isRulesUnit {
-                    levelCard(up)
-                }
+                if !unit.isRulesUnit { level(up) }
 
                 VStack(spacing: 10) {
                     Button(primaryTitle(up)) { start(primaryFlow(up)) }
                         .buttonStyle(PrimaryButtonStyle())
                     if !unit.isRulesUnit, up.level < 3 {
                         Button("I know this already") { start(.testOut(unit)) }.buttonStyle(SecondaryButtonStyle())
-                        Text("Solve 3 puzzles cleanly to mark it as solid.").font(.footnote).foregroundStyle(Theme.quiet)
+                        Text("Solve 3 puzzles cleanly to mark it as solid.").font(.subheadline).foregroundStyle(Theme.quiet)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                     }
                     if up.lessonDone, !unit.isRulesUnit {
                         Button("Replay lesson") { start(.lesson(unit)) }.buttonStyle(QuietButtonStyle())
@@ -227,18 +210,29 @@ struct UnitDetailView: View {
                 }
 
                 if !unit.isRulesUnit, up.attempts > 0 {
-                    DisclosureGroup(isExpanded: $showStats) {
-                        VStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            Haptics.tap()
+                            withAnimation(.smooth(duration: 0.3)) { showStats.toggle() }
+                        } label: {
+                            HStack {
+                                Text("Stats").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
+                                    .rotationEffect(.degrees(showStats ? 180 : 0))
+                            }
+                            .row()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableStyle())
+                        .accessibilityValue(showStats ? "Expanded" : "Collapsed")
+                        if showStats {
                             statLine("Unit rating", "\(Int(up.rating.rounded()))")
                             statLine("Puzzles tried", "\(up.attempts)")
-                            statLine("Clean, last 10", "\(up.recentCleanCount)/\(min(10, up.recent.count))")
+                            statLine("Clean, last 10", "\(up.recentCleanCount) / \(min(10, up.recent.count))")
                             statLine("Puzzles in this unit", "\(PuzzleBank.shared.puzzles(for: unit).count)")
                         }
-                        .padding(.top, 8)
-                    } label: {
-                        Text("Stats").font(.subheadline.weight(.semibold))
                     }
-                    .row()
                 }
             }
             .padding(16)
@@ -248,22 +242,27 @@ struct UnitDetailView: View {
     }
 
     private func statLine(_ k: String, _ v: String) -> some View {
-        HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v).monospacedDigit() }.font(.subheadline)
+        HStack {
+            Text(k).font(.text(.body)).foregroundStyle(Theme.quiet)
+            Spacer()
+            Text(v).font(.number(.body)).foregroundStyle(Theme.ink)
+        }
+        .row()
     }
 
-    private func levelCard(_ up: UnitProgress) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                LevelDots(level: up.level, size: 10)
-                Text(Curriculum.levelNames[up.level]).font(.headline)
-                Spacer()
+    private func level(_ up: UnitProgress) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Text(Curriculum.levelNames[up.level]).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                LevelDots(level: up.level, size: 8)
+                Spacer(minLength: 8)
                 if up.weakSpot { Chip(text: "Weak spot", color: Theme.warning) }
             }
-            Text(nextStepHint(up)).font(.subheadline).foregroundStyle(.secondary)
+            Text(nextStepHint(up)).font(.subheadline).foregroundStyle(Theme.quiet)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .row()
+        .overlay(alignment: .top) { Hairline() }
     }
 
     private func nextStepHint(_ up: UnitProgress) -> String {

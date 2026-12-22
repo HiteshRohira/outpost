@@ -23,14 +23,13 @@ struct TodayView: View {
         let _ = scenePhase
         let plan = plan
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 header
                 if let next = plan.next { hero(next) } else { allDone }
                 rest(plan)
                 secondOpening
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
             .padding(.bottom, 24)
         }
         .page()
@@ -43,45 +42,47 @@ struct TodayView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(store.now().formatted(.dateTime.weekday(.wide)))
-                    .font(.text(.largeTitle, .semibold)).foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                if store.streak > 1 {
-                    Text("\(store.streak) days in a row").font(.subheadline).foregroundStyle(Theme.quiet)
-                }
+        HStack(spacing: 12) {
+            Text(store.now().formatted(.dateTime.weekday(.wide)))
+                .font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            if store.streak > 1 {
+                Text("\(store.streak) days in a row").font(.subheadline).foregroundStyle(Theme.quiet)
+                    .multilineTextAlignment(.trailing)
             }
-            Spacer()
             Button { showYou = true } label: {
-                Image(systemName: "person.crop.circle").font(.system(size: 25, weight: .regular))
+                Image(systemName: "person.crop.circle").font(.system(size: 24, weight: .regular))
                     .foregroundStyle(Theme.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
             }
+            .padding(.leading, -8)
             .accessibilityLabel("You and settings")
         }
+        // The board starts right under it.
+        .padding(.bottom, -14)
     }
 
     // MARK: The next thing
 
     private func hero(_ step: DailyPlan.Step) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Button { start(step.action) } label: {
                 Group {
                     if let picture {
                         MiniBoard(position: picture.position, orientation: picture.side, lastMove: picture.lastMove, arrows: picture.arrows)
                     } else {
-                        Rectangle().fill(Theme.track).aspectRatio(1, contentMode: .fit)
+                        RoundedRectangle(cornerRadius: Theme.boardRadius, style: .continuous).fill(Theme.track).aspectRatio(1, contentMode: .fit)
                     }
                 }
-                .frame(maxWidth: 380)
+                .frame(maxWidth: 430)
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, -8)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(step.kind.label).font(.footnote).foregroundStyle(Theme.quiet)
                 Text(step.title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
-                Text(step.subtitle).font(.text(.body)).foregroundStyle(Theme.quiet)
+                Text(step.subtitle).font(.subheadline).foregroundStyle(Theme.quiet)
             }
             .fixedSize(horizontal: false, vertical: true)
             Button(step.cta) { start(step.action) }.buttonStyle(PrimaryButtonStyle())
@@ -89,15 +90,15 @@ struct TodayView: View {
     }
 
     private var allDone: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("That's everything for today.").font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
-            Text("Come back tomorrow, or keep going for fun.").font(.text(.body)).foregroundStyle(Theme.quiet)
+            Text("Come back tomorrow, or keep going for fun.").font(.subheadline).foregroundStyle(Theme.quiet)
             if let course = store.nextOpening {
                 Button("Another round of the \(course.name)") { start(.course(course.id)) }
-                    .buttonStyle(SecondaryButtonStyle()).padding(.top, 6)
+                    .buttonStyle(SecondaryButtonStyle()).padding(.top, 14)
             }
         }
-        .row()
+        .padding(.top, 12)
     }
 
     // MARK: The rest of the day
@@ -106,9 +107,11 @@ struct TodayView: View {
         let others = plan.steps.filter { $0.kind != plan.next?.kind }
         let rest = others.filter { !$0.isDone } + others.filter(\.isDone)
         if !rest.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
                 if plan.next != nil {
-                    SectionHeader(title: plan.isFullDay ? "A full day already. More, if you like:" : "Also today")
+                    Text(plan.isFullDay ? "A full day already. More, if you like:" : "Also today")
+                        .font(.subheadline).foregroundStyle(Theme.quiet)
+                        .accessibilityAddTraits(.isHeader)
                 }
                 ForEach(rest) { step in
                     if step.isDone { row(step) } else {
@@ -121,18 +124,28 @@ struct TodayView: View {
 
     private func row(_ step: DailyPlan.Step) -> some View {
         HStack(spacing: 12) {
-            RoundMark(kind: step.isDone ? .good : .empty)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(step.isDone ? step.kind.doneTitle : step.title).font(.text(.body)).foregroundStyle(step.isDone ? Theme.quiet : Theme.ink)
-                if !step.isDone { Text(step.kind.label).font(.footnote).foregroundStyle(Theme.quiet) }
+            VStack(alignment: .leading, spacing: 2) {
+                if step.isDone {
+                    Text(step.kind.doneTitle).font(.text(.body)).foregroundStyle(Theme.quiet)
+                } else {
+                    Text(step.title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                    Text(step.kind.label).font(.subheadline).foregroundStyle(Theme.quiet)
+                }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            if !step.isDone { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet) }
+            if step.isDone {
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.success)
+            } else {
+                if step.action == .mix, store.mixDoneToday > 0 {
+                    Text("\(store.mixDoneToday) / \(Store.mixGoal)").font(.number(.subheadline)).foregroundStyle(Theme.quiet)
+                        .accessibilityLabel("\(store.mixDoneToday) of \(Store.mixGoal) done")
+                }
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
+            }
         }
-        .frame(minHeight: 48)
+        .row()
         .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { Hairline() }
         .accessibilityElement(children: .combine)
         .accessibilityValue(step.isDone ? "Done" : "Not done")
     }
@@ -144,7 +157,7 @@ struct TodayView: View {
             Button { choosing = missing } label: {
                 (Text("You have the \(other.name) with \(other.side.name). ").foregroundStyle(Theme.quiet)
                     + Text("Add one with \(missing.name)").foregroundStyle(Theme.accent).fontWeight(.medium))
-                    .font(.text(.body)).multilineTextAlignment(.leading)
+                    .font(.subheadline).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
         }

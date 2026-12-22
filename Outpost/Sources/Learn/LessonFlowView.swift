@@ -88,8 +88,9 @@ struct LessonFlowView: View {
                 CloseButton { onFinish(false) }
                 ProgressCapsule(value: Double(step + 1), total: Double(steps.count))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.leading, 12)
+            .padding(.trailing, 16)
+            .padding(.top, 4)
 
             ZStack {
                 content(steps[step])
@@ -99,7 +100,7 @@ struct LessonFlowView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .background(Theme.page.ignoresSafeArea())
+        .page()
         // Stop pending reply / wrong-move timers so nothing fires after the lesson closes.
         .onDisappear { guidedControllers.forEach { $0.cancel() } }
         .onAppear {
@@ -137,20 +138,11 @@ struct LessonFlowView: View {
             }
         case .guided(let i):
             if i < guidedControllers.count {
-                VStack(spacing: 0) {
-                    Text("Your turn")
-                        .font(.text(.subheadline))
-                        .foregroundStyle(Theme.accent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                    PuzzleScreen(controller: guidedControllers[i],
-                                 item: MixItem(id: guidedControllers[i].puzzle.id, puzzle: guidedControllers[i].puzzle, context: .guided(unit.id)),
-                                 position: i, total: guidedControllers.count, outcome: nil,
-                                 showTopBar: false, nextTitle: "Continue",
-                                 onNext: advance, onClose: { onFinish(false) })
-                }
+                PuzzleScreen(controller: guidedControllers[i],
+                             item: MixItem(id: guidedControllers[i].puzzle.id, puzzle: guidedControllers[i].puzzle, context: .guided(unit.id)),
+                             position: i, total: guidedControllers.count, outcome: nil,
+                             showTopBar: false, corner: "Your turn", nextTitle: "Continue",
+                             onNext: advance, onClose: { onFinish(false) })
                 .onAppear {
                     guidedControllers[i].onFinished = { score in
                         store.record(guidedControllers[i].puzzle, context: .guided(unit.id), score: score)
@@ -163,38 +155,91 @@ struct LessonFlowView: View {
     }
 }
 
+/// A page of a lesson you read: a title, text and a board, and one button that stays at the bottom.
+struct LessonTextPage<Content: View>: View {
+    let title: String
+    let button: String
+    var onNext: () -> Void
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    content
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            Button(button, action: onNext).buttonStyle(PrimaryButtonStyle())
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+        }
+    }
+}
+
+/// A page of a lesson you play on. Laid out like a puzzle, so the board keeps its size and place from one step to the next.
+struct LessonBoardPage<Corner: View, Below: View, Buttons: View>: View {
+    let title: String
+    @ObservedObject var board: BoardModel
+    var showCoordinates = true
+    @ViewBuilder var corner: Corner
+    @ViewBuilder var below: Below
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                corner
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            BoardView(model: board, showCoordinates: showCoordinates)
+                .padding(.trailing, 8).padding(.leading, showCoordinates ? 2 : 8)
+                .layoutPriority(1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) { below }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            buttons
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+        }
+    }
+}
+
 struct ConceptCardView: View {
     let card: LessonCard
     let example: Puzzle?
     var onNext: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(card.title)
-                .font(.text(.title2, .bold))
-                .padding(.top, 18)
+        LessonTextPage(title: card.title, button: "Continue", onNext: onNext) {
             Text(card.body)
                 .font(.text(.body))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let example, let pos = example.startPosition, let m = Move(uci: example.moves[example.firstSolverPly]) {
-                VStack(alignment: .leading, spacing: 8) {
-                    MiniBoard(position: pos, orientation: example.solverColor,
-                              lastMove: example.hasSetupMove ? Move(uci: example.moves[0]) : nil,
-                              arrows: [BoardArrow(from: m.from, to: m.to, color: Theme.hint)])
-                        .frame(maxWidth: 330)
-                        .frame(maxWidth: .infinity)
-                    Text(MoveDescriber.describe(m, in: pos))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                }
+                MiniBoard(position: pos, orientation: example.solverColor,
+                          lastMove: example.hasSetupMove ? Move(uci: example.moves[0]) : nil,
+                          arrows: [BoardArrow(from: m.from, to: m.to, color: Theme.hint)])
+                    .frame(maxWidth: 430)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, -8)
+                    .padding(.top, 4)
+                Text(MoveDescriber.describe(m, in: pos)).font(.subheadline).foregroundStyle(Theme.quiet)
             }
-            Spacer(minLength: 0)
-            Button("Continue", action: onNext).buttonStyle(PrimaryButtonStyle())
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
     }
 }
 
@@ -215,36 +260,28 @@ struct WorkedExampleView: View {
     @State private var index = 0
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("Worked example")
-                .font(.text(.subheadline))
-                .foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 14)
+        LessonBoardPage(title: "Worked example", board: board) {} below: {
             if index < frames.count {
                 Text(frames[index].caption)
                     .font(.text(.title3))
-                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+                    .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(index)
                     .transition(.opacity)
             }
-            BoardView(model: board, showCoordinates: true)
-                .allowsHitTesting(false)
-            Spacer(minLength: 0)
+        } buttons: {
             HStack(spacing: 10) {
-                Button { go(index - 1) } label: { Image(systemName: "chevron.left") }
+                Button { go(index - 1) } label: { Text(Image(systemName: "chevron.left")) }
                     .buttonStyle(SecondaryButtonStyle())
                     .frame(width: 80)
                     .disabled(index == 0)
+                    .accessibilityLabel("Back")
                 Button(index + 1 >= frames.count ? "Got it" : "Next") {
                     if index + 1 >= frames.count { onNext() } else { go(index + 1) }
                 }
                 .buttonStyle(PrimaryButtonStyle())
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
         .onAppear(perform: build)
     }
 
@@ -300,6 +337,32 @@ struct WorkedExampleView: View {
     }
 }
 
+/// How a lesson ends: what you reached, and what to do with it.
+struct LessonEndPage<Content: View, Buttons: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(title).font(.text(.largeTitle, .semibold)).foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    content
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 40)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 6) { buttons }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+        }
+    }
+}
+
 struct LessonDoneView: View {
     let unit: Unit
     var onPractice: () -> Void
@@ -307,25 +370,22 @@ struct LessonDoneView: View {
     @State private var shown = false
 
     var body: some View {
-        VStack(spacing: 22) {
-            Spacer()
-            Text("Lesson done").font(.text(.title, .bold))
+        LessonEndPage(title: "Lesson done") {
+            Text("Now make it stick with practice.").font(.text(.title3)).foregroundStyle(Theme.quiet)
             HStack(spacing: 10) {
-                LevelDots(level: shown ? 1 : 0, size: 11)
-                Text("Introduced").font(.headline).foregroundStyle(.secondary)
+                Text(unit.title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                Spacer(minLength: 8)
+                LevelDots(level: shown ? 1 : 0, size: 8)
+                Text("Introduced").font(.subheadline).foregroundStyle(Theme.quiet)
             }
-            Text("Now make it stick with practice.")
-                .foregroundStyle(.secondary)
-            Spacer()
-            VStack(spacing: 10) {
-                Button("Start practice", action: onPractice).buttonStyle(PrimaryButtonStyle())
-                Button("Later", action: onLater).buttonStyle(QuietButtonStyle())
-            }
+            .row()
+        } buttons: {
+            Button("Start practice", action: onPractice).buttonStyle(PrimaryButtonStyle())
+            Button("Later", action: onLater).buttonStyle(QuietButtonStyle())
         }
-        .padding(16)
         .onAppear {
             Haptics.success()
-            withAnimation(.spring(duration: 0.6, bounce: 0.4).delay(0.1)) { shown = true }
+            withAnimation(.easeOut(duration: 0.4).delay(0.1)) { shown = true }
         }
     }
 }

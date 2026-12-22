@@ -72,8 +72,9 @@ struct RulesLessonView: View {
                 CloseButton(action: onClose)
                 ProgressCapsule(value: Double(step + 1), total: Double(drills.count + 2))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.leading, 12)
+            .padding(.trailing, 16)
+            .padding(.top, 4)
 
             ZStack {
                 Group {
@@ -91,7 +92,7 @@ struct RulesLessonView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .background(Theme.page.ignoresSafeArea())
+        .page()
         .onAppear { if step == 0, let saved = store.state.lessonSteps[unit.id], (0...drills.count).contains(saved) { step = saved } }
     }
 
@@ -104,32 +105,30 @@ struct RulesLessonView: View {
     }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(unit.cards[0].title).font(.text(.title2, .bold)).padding(.top, 18)
-            Text(unit.cards[0].body).fixedSize(horizontal: false, vertical: true)
-            Text(unit.cards[1].body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            MiniBoard(position: .start).frame(maxWidth: 330).frame(maxWidth: .infinity)
-            Spacer(minLength: 0)
-            Button("Let's move pieces", action: advance).buttonStyle(PrimaryButtonStyle())
+        LessonTextPage(title: unit.cards[0].title, button: "Let's move pieces", onNext: advance) {
+            Text(unit.cards[0].body).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(unit.cards[1].body).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            MiniBoard(position: .start)
+                .frame(maxWidth: 430)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, -8)
+                .padding(.top, 4)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
     }
 
     private var finished: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Text("You know the rules").font(.text(.title, .bold))
-            if store.nextUnit?.id == "mateIn1" { Text("Next: your first checkmates.").foregroundStyle(.secondary) }
-            Spacer()
-            VStack(spacing: 10) {
-                if let next = store.nextStep(after: .testOut(unit)) {
-                    Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
-                }
-                Button("Done", action: onClose).buttonStyle(SecondaryButtonStyle())
+        LessonEndPage(title: "You know the rules") {
+            if store.nextUnit?.id == "mateIn1" {
+                Text("Next: your first checkmates.").font(.text(.title3)).foregroundStyle(Theme.quiet)
+            }
+        } buttons: {
+            if let next = store.nextStep(after: .testOut(unit)) {
+                Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
+                Button("Done", action: onClose).buttonStyle(QuietButtonStyle())
+            } else {
+                Button("Done", action: onClose).buttonStyle(PrimaryButtonStyle())
             }
         }
-        .padding(16)
         .onAppear { Haptics.success() }
     }
 }
@@ -145,33 +144,26 @@ struct DrillView: View {
     @State private var revert: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(drill.title).font(.text(.title2, .bold)).padding(.top, 14)
-            Text(complete ? drill.done : drill.instruction)
-                .font(.body.weight(.medium))
-                .foregroundStyle(complete ? Theme.accent : .primary)
-                .frame(minHeight: 48, alignment: .topLeading)
-                .fixedSize(horizontal: false, vertical: true)
-                .animation(.easeInOut, value: complete)
-            BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
-            HStack {
-                if missed && !complete {
-                    Label("Aim for the star.", systemImage: "star").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warning)
-                }
-                Spacer()
-                if drill.mode == .free && !complete {
-                    Button { setup() } label: { Label("Reset", systemImage: "arrow.counterclockwise") }
-                        .font(.subheadline.weight(.semibold))
-                }
+        LessonBoardPage(title: drill.title, board: board, showCoordinates: store.state.settings.showCoordinates) {
+            if drill.mode == .free && !complete {
+                Button { setup() } label: { Label("Reset", systemImage: "arrow.counterclockwise").frame(minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.accent)
             }
-            .frame(height: 24)
-            Spacer(minLength: 0)
+        } below: {
+            Text(complete ? drill.done : drill.instruction)
+                .font(.text(.title3, complete ? .semibold : .regular))
+                .foregroundStyle(complete ? Theme.success : Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if missed && !complete {
+                Text("Aim for the star.").font(.text(.body)).foregroundStyle(Theme.warning)
+            }
+        } buttons: {
             Button("Continue", action: onNext)
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!complete)
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 12)
         .onAppear(perform: setup)
         .onDisappear { revert?.cancel(); revert = nil }
     }
