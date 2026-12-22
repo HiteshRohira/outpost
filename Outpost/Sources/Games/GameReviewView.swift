@@ -108,7 +108,7 @@ struct GameReviewView: View {
         return PuzzleScreen(controller: controller, item: MixItem(id: puzzle.id, puzzle: puzzle, context: .personal),
                             position: questionIndex, total: questions.count, outcome: nil, showTopBar: false,
                             task: games.brief(for: puzzle).map { "Move \(move). \($0.goal)" },
-                            corner: "\(questionIndex + 1) of \(questions.count)",
+                            corner: "\(questionIndex + 1) / \(questions.count)",
                             nextTitle: questionIndex + 1 < questions.count ? "Next one" : "See the whole game",
                             onNext: nextQuestion, onClose: {})
             .id(puzzle.id)
