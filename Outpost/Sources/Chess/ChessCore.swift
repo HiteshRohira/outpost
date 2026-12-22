@@ -596,7 +596,8 @@ struct PGNGame {
         return out
     }
 
-    static func parse(_ text: String) -> PGNGame? {
+    /// `maxPlies` stops early, for when only the opening matters.
+    static func parse(_ text: String, maxPlies: Int = .max) -> PGNGame? {
         var game = PGNGame()
         // Tag pairs can be on their own lines or run together on one line (pasted text).
         var body = text
@@ -634,6 +635,7 @@ struct PGNGame {
         }
         var pos = game.startPosition
         for rawToken in cleaned.split(whereSeparator: { $0.isWhitespace }) {
+            if game.moves.count >= maxPlies { break }
             var token = String(rawToken)
             if token.hasPrefix("$") { continue }
             if ["1-0", "0-1", "1/2-1/2", "*"].contains(token) { break }

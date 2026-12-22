@@ -317,11 +317,13 @@ final class Store: ObservableObject {
     func buildMix(count: Int = 12) -> [MixItem] {
         var items: [MixItem] = []
         var used = Set<String>()
-        // The newest positions from your own games first, but never so many that other reviews are squeezed out.
+        // The newest positions from your own games first, then other reviews. The rest of your own only fill
+        // what's left, so they never squeeze the others out.
         let due = dueReviews()
         let own = Set(state.personal.map(\.id))
-        let newest = due.filter { own.contains($0.puzzleId) }.suffix(count / 4).reversed()
-        for r in newest + due where items.count < count / 2 {
+        let mine = Array(due.filter { own.contains($0.puzzleId) }.reversed())
+        let others = due.filter { !own.contains($0.puzzleId) }
+        for r in mine.prefix(count / 4) + others + mine.dropFirst(count / 4) where items.count < count / 2 {
             if let p = puzzleForId(r.puzzleId), used.insert(p.id).inserted {
                 items.append(MixItem(puzzle: p, context: own.contains(p.id) ? .personal : .review))
             }

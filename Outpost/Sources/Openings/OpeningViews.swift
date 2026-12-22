@@ -319,14 +319,17 @@ struct OpeningDebriefCard: View {
             Label(title, systemImage: debrief.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.headline)
                 .foregroundStyle(debrief.isGood ? Theme.success : Theme.warning)
-            if debrief.ruledOut, !debrief.endedEarly {
+            if debrief.isReplay {
+                Text("Played on from an earlier position, so it doesn't count towards your level.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else if debrief.ruledOut, !debrief.endedEarly {
                 Text("Your partner's first moves called for something other than a \(course.name), so this game still counts.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else if !debrief.playedOpening, !debrief.ruledOut {
                 Text("This one never became a \(course.name). Look at the plan before the next game.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
-            if debrief.endedEarly, debrief.win >= OpeningDebrief.goodWin {
+            if debrief.endedEarly, !debrief.isReplay, debrief.win >= OpeningDebrief.goodWin {
                 Text("The game ended before move 10, so it doesn't count as a good opening yet.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -350,6 +353,8 @@ struct OpeningDebriefCard: View {
                 Text("You made the most of your partner's mistake.").font(.subheadline).foregroundStyle(.secondary)
             }
         }
+        // The result screen is short on space, and would cut the sentences off.
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
     }

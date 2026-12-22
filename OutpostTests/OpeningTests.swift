@@ -242,6 +242,32 @@ final class OpeningTests: XCTestCase {
         XCTAssertFalse(debrief([20, 20, 20, 20, 20, 20, 20, 20, 20]).isGood, "a good position, but not a London")
     }
 
+    func testReplaysAreJudgedOnlyOnTheNewMoves() throws {
+        let sans = "1. d4 d5 2. Bf4 Nf6 3. e3 e6 4. Nf3 c5 5. c3 Nc6 6. Nbd2 Bd6 7. Bg3 O-O 8. Bd3 b6 9. O-O Bb7 10. Qe2 Re8 11. Rfe1 a6 12. h3 a5 1-0"
+        let pgn = try XCTUnwrap(PGNGame.parse(sans))
+        let analysis = Fixtures.analysis(pgn, cps: Array(repeating: 20, count: pgn.positions.count), best: Array(repeating: nil, count: pgn.positions.count))
+        func debrief(_ from: Int) -> OpeningDebrief? {
+            OpeningDebrief(course: OpeningCourse.all[0], moves: pgn.moves, positions: pgn.positions, analysis: analysis, userColor: .white, won: true, fromPly: from)
+        }
+        XCTAssertEqual(debrief(0)?.isReplay, false)
+        XCTAssertEqual(debrief(8)?.isReplay, true)
+        XCTAssertNil(debrief(22), "the opening was over before this game began")
+    }
+
+    func testReplayAccuracyCountsOnlyTheNewMoves() throws {
+        var g = Fixtures.game(pgn: "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0")
+        // White's first moves throw a lot away; the last one is mate.
+        g.analysis = Fixtures.analysis(g.parsed!, cps: [30, -600, -600, -900, 0, 0, 900, 1000], best: Array(repeating: nil, count: 8))
+        let whole = try XCTUnwrap(g.userAccuracy)
+        g.fromPly = 6
+        XCTAssertGreaterThan(try XCTUnwrap(g.userAccuracy), whole)
+        XCTAssertNil(g.accuracy(of: .black), "Black never got to move")
+    }
+
+    func testReadingOnlyTheOpening() throws {
+        XCTAssertEqual(PGNGame.parse(Fixtures.scholars, maxPlies: 3)?.moves, Array(try XCTUnwrap(PGNGame.parse(Fixtures.scholars)).moves.prefix(3)))
+    }
+
     func testAnalyzedCourseGameBecomesPracticeAndProgress() {
         let store = Store(inMemory: true)
         store.startCourse(OpeningCourse.all[0], band: 1200)
