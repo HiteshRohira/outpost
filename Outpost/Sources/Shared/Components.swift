@@ -46,7 +46,7 @@ struct SideDot: View {
     }
 }
 
-/// A round mark: filled when it went well, struck through when it didn't, half when you had help, empty when it's still to come.
+/// A round mark: filled when it went well, crossed when it didn't, half when you had help, empty when it's still to come.
 struct RoundMark: View {
     enum Kind {
         case good, helped, slip, empty
@@ -64,7 +64,7 @@ struct RoundMark: View {
             case .chosen: Circle().fill(Theme.accent)
             case .helped: Circle().trim(from: 0.25, to: 0.75).fill(Theme.success)
             case .slip:
-                Rectangle().fill(Theme.failure).frame(width: size * 1.15, height: 1.5).rotationEffect(.degrees(-45))
+                Image(systemName: "xmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(Theme.failure)
             case .empty: EmptyView()
             }
         }

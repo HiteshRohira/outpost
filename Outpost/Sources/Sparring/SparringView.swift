@@ -223,8 +223,7 @@ private struct SparringBoardView: View {
         return VStack(spacing: 0) {
             if let game {
                 MoveRibbon(sans: sans, classes: game.analysis?.classes, userColor: config.userColor, ply: $shownPly)
-                    .frame(height: 48)
-                    .overlay(alignment: .bottom) { Hairline() }
+                    .background(alignment: .bottom) { Hairline() }
             }
             ScrollView {
                 verdictText(game, looking: looking).padding(.horizontal, 16).padding(.vertical, 12)
