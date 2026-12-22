@@ -91,6 +91,7 @@ START = chess.Board().fen().rsplit(" ", 2)[0]
 # ---------- Stockfish ----------
 
 def cache():
+    os.makedirs(HOME, exist_ok=True)
     db = sqlite3.connect(os.path.join(HOME, "opening-evals.sqlite"), check_same_thread=False, timeout=60)
     db.execute("create table if not exists eval (fen text primary key, white_win real, best text, nodes int)")
     return db

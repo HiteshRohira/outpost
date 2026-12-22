@@ -121,7 +121,8 @@ struct GameReviewView: View {
                    let debrief = OpeningDebrief(course: course, moves: parsed.moves, positions: parsed.positions, analysis: a,
                                                 userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
                     OpeningDebriefCard(course: course, debrief: debrief, positions: parsed.positions, onJump: { go($0) },
-                                       onPlay: { playOn = playConfig(from: $0, game: game, parsed: parsed) })
+                                       onPlay: parsed.positions[0] == .start && MaiaEngine.isBundled
+                                           ? { playOn = playConfig(from: $0, game: game, parsed: parsed) } : nil)
                 }
                 accuracyRow(game: game, analysis: a)
                 reviewMetaBar(parsed: parsed, analysis: a)
@@ -298,16 +299,11 @@ struct GameReviewView: View {
         // In a game played on from an earlier position, only the moves made this time count.
         let from = game.fromPly ?? 0
         let isMine = { (ply: Int) in (ply % 2 == 0) == (startTurn == game.userColor) }
-        let average = { (own: Bool) -> Double in
-            let list = a.accuracies.enumerated().filter { $0.offset >= from && isMine($0.offset) == own }.map(\.element)
-            return list.isEmpty ? 100 : list.reduce(0, +) / Double(list.count)
-        }
-        let mine = from > 0 ? average(true) : game.userColor == .white ? a.whiteAccuracy : a.blackAccuracy
-        let theirs = from > 0 ? average(false) : game.userColor == .white ? a.blackAccuracy : a.whiteAccuracy
+        let accuracy = { (side: PieceColor) in game.accuracy(of: side).map { "\(Int($0.rounded()))" } ?? "–" }
         let userMoves = a.classes.enumerated().filter { $0.offset >= from && isMine($0.offset) }.map(\.element)
         return TileRow {
-            StatTile(value: "\(Int(mine.rounded()))", label: "Your accuracy", symbol: "scope")
-            StatTile(value: "\(Int(theirs.rounded()))", label: "Opponent", symbol: "person", tint: .secondary)
+            StatTile(value: accuracy(game.userColor), label: "Your accuracy", symbol: "scope")
+            StatTile(value: accuracy(game.userColor.opposite), label: "Opponent", symbol: "person", tint: .secondary)
             StatTile(value: "\(userMoves.filter(\.isError).count)", label: "Mistakes", symbol: "exclamationmark.circle",
                      tint: Theme.warning)
         }

@@ -93,6 +93,21 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(Set(reviews.filter { $0.context == .personal }.map(\.puzzle.id)), ["game-x-4", "game-x-3", "game-x-2"])
     }
 
+    /// Positions from games are due from when the game ended, which can be long before other reviews.
+    func testOlderGamesDoNotSqueezeOutReviews() {
+        store.completeLesson(unit)
+        for i in 0..<6 {
+            store.addPersonal(Puzzle(id: "game-old-\(i)", fen: Position.start.fen, moves: ["e2e4"], rating: 800, themes: [], hasSetupMove: false),
+                              gameId: "old", due: clock - 86400 + Double(i))
+        }
+        XCTAssertEqual(store.buildMix().filter { $0.context == .personal }.count, 6, "nothing else is due yet")
+        for _ in 0..<2 { _ = solve(.failed) }
+        clock += 86400 + 60
+        let mix = store.buildMix()
+        XCTAssertEqual(mix.filter { $0.context == .review }.count, 2)
+        XCTAssertEqual(mix.filter { $0.context == .personal }.count, 4, "the rest still fill the free places")
+    }
+
     // MARK: Today
 
     private func plan(_ games: [ChessGame] = [], unfinished: SavedSparringGame? = nil) -> DailyPlan {

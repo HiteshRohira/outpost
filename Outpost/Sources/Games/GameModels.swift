@@ -100,9 +100,16 @@ struct ChessGame: Codable, Hashable, Identifiable {
     /// The parsed PGN, remembered so screens that redraw often don't parse the same game again.
     var parsed: PGNGame? { ParsedPGNCache.game(for: pgn) }
 
-    var userAccuracy: Double? {
+    var userAccuracy: Double? { accuracy(of: userColor) }
+
+    /// In a game played on from an earlier position, only the moves made this time count.
+    /// Nil before analysis, and for a side that made no moves.
+    func accuracy(of side: PieceColor) -> Double? {
         guard let a = analysis else { return nil }
-        return userColor == .white ? a.whiteAccuracy : a.blackAccuracy
+        guard let from = fromPly, from > 0 else { return side == .white ? a.whiteAccuracy : a.blackAccuracy }
+        // These games always start from move one, so White has the even half-moves.
+        let list = a.accuracies.enumerated().filter { $0.offset >= from && ($0.offset % 2 == 0) == (side == .white) }.map(\.element)
+        return list.isEmpty ? nil : list.reduce(0, +) / Double(list.count)
     }
 }
 

@@ -48,10 +48,10 @@ They cover chess rules and notation, progress and review scheduling, saved files
 `Outpost/Resources/openings.bin` is included, so you only need this to rebuild it. How it works is described in [docs/openings.md](docs/openings.md#what-this-data-is).
 
 ```
-tools/openings/download.sh 2026-11 1000                 # the first 1000 MB of a month of Lichess games
+tools/openings/download.sh 2026-11 1000 .               # the first 1000 MB of a month of Lichess games
 (cd tools/openings/counter && cargo build --release)
 zstd -dc 2026-11.pgn.zst | tools/openings/counter/target/release/counter 2026-11.tsv
-python3 tools/openings/build.py grade 2026-*.tsv        # needs `pip install chess` and Stockfish; can stop and resume
+python3 tools/openings/build.py grade 2026-*.tsv --stockfish "$(which stockfish)"   # needs `pip install chess`; can stop and resume
 python3 tools/openings/build.py pack 2026-*.tsv
 ```
 

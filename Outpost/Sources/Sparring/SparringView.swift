@@ -726,12 +726,14 @@ struct SparringGameView: View {
 extension SparringGameView {
     /// How the opening went, once Stockfish has looked at the game.
     @ViewBuilder fileprivate func courseResult(_ g: ChessGame, _ course: OpeningCourse) -> some View {
-        if let game = games.game(g.id), let a = game.analysis, let pgn = game.parsed,
-           let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a,
-                                        userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
-            let level = store.state.courses[course.id]?.level ?? 0
-            OpeningDebriefCard(course: course, debrief: debrief, positions: pgn.positions,
-                               leveledUpTo: game.fromPly == nil && level > levelBefore ? level : nil)
+        if let game = games.game(g.id), let a = game.analysis, let pgn = game.parsed {
+            // None after a replay that began past the opening.
+            if let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a,
+                                            userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
+                let level = store.state.courses[course.id]?.level ?? 0
+                OpeningDebriefCard(course: course, debrief: debrief, positions: pgn.positions,
+                                   leveledUpTo: game.fromPly == nil && level > levelBefore ? level : nil)
+            }
             let items = AutoPractice.puzzles(from: game, rating: Int(store.state.rating)).map { MixItem(puzzle: $0, context: .personal) }
             if !items.isEmpty {
                 Button("Practice \(items.count == 1 ? "the position" : "\(items.count) positions") you missed") {

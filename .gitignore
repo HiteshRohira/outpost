@@ -9,3 +9,6 @@ LocalSigning.xcconfig
 __pycache__/
 *.pyc
 Outpost/Resources/maia/Maia2Rapid.mlpackage/
+*.pgn.zst
+*.pgn.zst.piece
+/20*.tsv

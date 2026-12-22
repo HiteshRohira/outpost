@@ -183,13 +183,27 @@ struct CourseSuggestion: Equatable {
     let course: OpeningCourse
     let reason: String
 
+    @MainActor private static var memo: (key: [String], suggestion: CourseSuggestion)?
+    /// The course moves are looked for in your first five, so there's no need to read further.
+    private static let pliesRead = 10
+
     /// Suggests what already shows up in your games, since that's the only evidence of what suits you.
+    /// Remembered until the games change: the Learn tab asks on every redraw.
     @MainActor
     static func make(from games: [ChessGame]) -> CourseSuggestion {
+        let recent = Array(games.lazy.filter { $0.userColorKnown && $0.source != .sparring }.prefix(50))
+        let key = recent.map { "\($0.id) \($0.userColor.rawValue)" }
+        if let memo, memo.key == key { return memo.suggestion }
+        let suggestion = work(out: recent)
+        memo = (key, suggestion)
+        return suggestion
+    }
+
+    private static func work(out games: [ChessGame]) -> CourseSuggestion {
         var played: [String: Int] = [:]
         var queenPawn = 0, white = 0
-        for g in games.prefix(100) where g.userColorKnown && g.source != .sparring {
-            guard let pgn = g.parsed, pgn.startPosition == .start, let first = pgn.moves.first else { continue }
+        for g in games {
+            guard let pgn = PGNGame.parse(g.pgn, maxPlies: pliesRead), pgn.startPosition == .start, let first = pgn.moves.first else { continue }
             if g.userColor == .white { white += 1; if first.uci == "d2d4" { queenPawn += 1 } }
             for c in OpeningCourse.all where c.side == g.userColor && c.isPlayed(in: pgn.moves) { played[c.id, default: 0] += 1 }
         }
@@ -232,6 +246,8 @@ struct OpeningDebrief: Equatable {
     let moments: [Moment]
     /// Partner mistakes you made the most of.
     let punished: Int
+    /// Played on from an earlier position. It never counts towards a level, and only the new moves are judged.
+    let isReplay: Bool
     /// The game stopped before the opening was over, without you winning, so it proves nothing yet.
     let endedEarly: Bool
 
@@ -240,7 +256,9 @@ struct OpeningDebrief: Equatable {
     /// `fromPly`: where you took over, if the game started from a position rather than move one.
     init?(course: OpeningCourse, moves: [Move], positions: [Position], analysis a: GameAnalysis, userColor: PieceColor, won: Bool,
           fromPly: Int = 0) {
-        guard a.fits(moves: moves), positions.count == moves.count + 1, !moves.isEmpty else { return nil }
+        // Picked up after the opening: there is nothing to say about it.
+        guard a.fits(moves: moves), positions.count == moves.count + 1, !moves.isEmpty, fromPly < Self.endPly else { return nil }
+        isReplay = fromPly > 0
         let end = min(Self.endPly, moves.count)
         playedOpening = course.isPlayed(in: moves)
         ruledOut = !playedOpening && course.wasRuledOut(in: moves, positions: positions)
