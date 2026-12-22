@@ -257,7 +257,8 @@ private struct SparringBoardView: View {
                                leveledUpTo: game.fromPly == nil && level > levelBefore ? level : nil,
                                onJump: { shownPly = $0 })
                 if game.fromPly == nil, let p = store.state.courses[course.id] {
-                    Hairline().padding(.vertical, 2)
+                    // The list of slips already ends in a line.
+                    if d.moments.isEmpty { Hairline().padding(.vertical, 2) }
                     MarksRow(progress: p)
                 }
             } else if let game, game.analysis != nil {
