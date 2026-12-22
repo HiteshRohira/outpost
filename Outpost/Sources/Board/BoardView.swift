@@ -8,6 +8,25 @@ struct ShakeEffect: GeometryEffect {
     }
 }
 
+/// Fades or scales back and forth for as long as it's on screen.
+/// Only this view is animated. A `withAnimation` that repeats forever would also catch whatever else
+/// moves at that moment, like the toolbar buttons of a screen that's just opening.
+private struct Pulsing: ViewModifier {
+    var opacity: ClosedRange<Double> = 1...1
+    var scale: ClosedRange<Double> = 1...1
+    @State private var on = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                $0.opacity(on ? opacity.upperBound : opacity.lowerBound)
+                    .scaleEffect(on ? scale.upperBound : scale.lowerBound)
+            }
+            .onAppear { on = true }
+    }
+}
+
 struct BoardView: View {
     @ObservedObject var model: BoardModel
     var showCoordinates = true
@@ -17,8 +36,6 @@ struct BoardView: View {
     @State private var dragLocation: CGPoint?
     @State private var pressStart: Square?
     @State private var wasSelected = false
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -63,10 +80,6 @@ struct BoardView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .onAppear {
-            guard !reduceMotion else { pulse = true; return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chess board")
     }
@@ -147,7 +160,7 @@ struct BoardView: View {
                 RoundedRectangle(cornerRadius: 3)
                     .stroke(Theme.hint, lineWidth: sq * 0.07)
                     .frame(width: sq * 0.92, height: sq * 0.92)
-                    .opacity(pulse ? 1 : 0.35)
+                    .modifier(Pulsing(opacity: 0.35...1))
                     .position(center(p, sq: sq))
             }
             ForEach(Array(targets), id: \.self) { s in
@@ -176,7 +189,7 @@ struct BoardView: View {
                     .font(.system(size: sq * (occupied ? 0.3 : 0.5)))
                     .foregroundStyle(Theme.gold)
                     .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                    .scaleEffect(pulse ? 1.06 : 0.92)
+                    .modifier(Pulsing(scale: 0.92...1.06))
                     .position(occupied ? CGPoint(x: c.x + sq * 0.3, y: c.y - sq * 0.3) : c)
                     .transition(.scale.combined(with: .opacity))
             }
