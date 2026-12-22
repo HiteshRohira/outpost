@@ -10,6 +10,7 @@ struct OutpostApp: App {
 
     init() {
         HangWatch.shared.start()
+        Theme.styleBars()
         PuzzleBank.shared.load()
         _store = StateObject(wrappedValue: Store(inMemory: Self.isTesting))
         _games = StateObject(wrappedValue: GamesStore(inMemory: Self.isTesting))
@@ -53,13 +54,11 @@ struct OutpostApp: App {
     }
 }
 
-enum AppTab: Hashable { case learn, train, games, you }
+enum AppTab: Hashable { case today, library, games }
 
 final class Router: ObservableObject {
-    @Published var tab: AppTab = .learn
+    @Published var tab: AppTab = .today
     @Published var openGameId: String?
-    /// Set to push Coach Insights onto the Games stack (e.g. from Train).
-    @Published var openCoachInsights = false
 }
 
 struct RootView: View {
@@ -94,19 +93,15 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $router.tab) {
-            LearnView()
-                .tabItem { Label("Learn", systemImage: "map") }
-                .tag(AppTab.learn)
-            TrainView()
-                .tabItem { Label("Train", systemImage: "target") }
-                .tag(AppTab.train)
-                .badge(store.dueReviews().count + store.dueCheckUnits().count > 0 && store.mixDoneToday < 12 ? "•" : nil)
+            TodayView()
+                .tabItem { Label("Today", systemImage: "sun.max") }
+                .tag(AppTab.today)
+            LibraryView()
+                .tabItem { Label("Library", systemImage: "books.vertical") }
+                .tag(AppTab.library)
             GamesView()
                 .tabItem { Label("Games", systemImage: "rectangle.stack") }
                 .tag(AppTab.games)
-            YouView()
-                .tabItem { Label("You", systemImage: "person.crop.circle") }
-                .tag(AppTab.you)
         }
         .overlay(alignment: .top) {
             if let banner = games.banner {
@@ -138,27 +133,21 @@ struct NewGameBanner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "sparkle.magnifyingglass")
-                .font(.title3)
-                .foregroundStyle(.white)
-                .frame(width: 38, height: 38)
-                .background(Theme.accent, in: Circle())
             Text(text)
-                .font(.subheadline.weight(.semibold))
+                .font(.note(.body))
+                .foregroundStyle(Theme.ink)
                 .lineLimit(2)
             Spacer(minLength: 4)
-            Button("Analyze", action: onOpen)
-                .font(.subheadline.bold())
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+            Button("Look back", action: onOpen).buttonStyle(SmallButtonStyle(filled: true))
             Button(action: onDismiss) {
-                Image(systemName: "xmark").font(.caption.bold()).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.footnote.weight(.medium)).foregroundStyle(Theme.pencil).frame(width: 32, height: 32)
             }
             .accessibilityLabel("Dismiss")
         }
         .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.rule, lineWidth: 1))
+        .shadow(color: .black.opacity(0.10), radius: 10, y: 3)
         .onAppear { Haptics.tap() }
         .task(id: gameId) {
             try? await Task.sleep(for: .seconds(8))

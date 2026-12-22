@@ -22,6 +22,7 @@ struct ParsedGame {
     }
 }
 
+/// One game. It asks you about your worst moves first, then shows the report: the board, the moves, and notes.
 struct GameReviewView: View {
     let gameId: String
 
@@ -32,15 +33,17 @@ struct GameReviewView: View {
     @State private var parsed: ParsedGame?
     @State private var ply = 0
     @State private var flow: LearnFlow?
-    @State private var showMoves = false
+    @State private var showNumbers = false
     @State private var invalid = false
     @State private var retry = 0
     /// Analyzing again. The old analysis stays on screen until the new one is ready.
     @State private var redoing = false
     @State private var playOn: SparringGameConfig?
-    @EnvironmentObject private var router: Router
-    /// A game played from here, to open once its screen has closed.
-    @State private var pendingReview: String?
+    /// The mistakes you're asked about before the report. Empty when there's nothing to ask, or it's done.
+    @State private var questions: [Puzzle] = []
+    @State private var questionIndex = 0
+    @State private var controller: PuzzleController?
+    @State private var opened = false
 
     private var game: ChessGame? { games.game(gameId) }
     /// Cached analysis, only if it matches this game's moves (else it's redone).
@@ -48,45 +51,47 @@ struct GameReviewView: View {
         guard let a = game?.analysis, let p = parsed, a.fits(moves: p.moves) else { return nil }
         return a
     }
+    /// A pasted game with names we don't know: the review can't tell your mistakes from theirs yet.
+    private var needsSide: Bool { game.map { !$0.userColorKnown && $0.analysis == nil } ?? false }
 
     var body: some View {
-        GeometryReader { geo in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    if let game, let parsed {
-                        content(game: game, parsed: parsed, width: geo.size.width, proxy: proxy)
-                    } else if invalid {
-                        EmptyStateView(symbol: "exclamationmark.triangle", title: "Can't read this game",
-                                       message: "The moves didn't parse.")
-                            .padding(.top, 60)
-                    } else {
-                        ProgressView().padding(.top, 80).frame(maxWidth: .infinity)
-                    }
-                }
+        Group {
+            if let game, let parsed {
+                if needsSide { SideQuestion(game: game, final: parsed.positions.last ?? .start) { games.setUserColor($0, for: gameId); orient() } }
+                else if let controller, questions.indices.contains(questionIndex) { asking(controller, game: game, parsed: parsed) }
+                else { report(game: game, parsed: parsed) }
+            } else if invalid {
+                EmptyStateView(symbol: "exclamationmark.triangle", title: "Can't read this game", message: "The moves didn't parse.")
+            } else {
+                ProgressView()
             }
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle(game.map { "vs \($0.opponent.username)" } ?? "Game")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .paper()
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .task(id: gameId) { setUp() }
         .task(id: analysisKey) { await analyzeIfNeeded() }
-        .fullScreenCover(item: $flow) { f in flowView(f).environmentObject(store) }
-        .fullScreenCover(item: $playOn, onDismiss: openPendingReview) { cfg in
-            SparringGameView(config: cfg) { g in
-                pendingReview = g.id
-                playOn = nil
-            }
-        }
+        .fullScreenCover(item: $flow) { f in LearnFlowView(flow: f, onClose: { flow = nil }, onChange: { flow = $0 }) }
+        .fullScreenCover(item: $playOn) { SparringGameView(config: $0) }
         .sensoryFeedback(.selection, trigger: ply) { _, _ in Haptics.enabled }
         .onChange(of: ply) { old, new in sync(from: old, to: new) }
         // Side switched or "Analyze again": drop the old arrows and grade marks right away.
         // Also redraws when the batch finishes this game while it's open.
-        .onChange(of: analysis == nil) { _, _ in decorate() }
+        .onChange(of: analysis == nil) { _, _ in openAnalysis(); decorate() }
+        .onDisappear { if playOn == nil, flow == nil { controller?.cancel() } }
+    }
+
+    private var title: String {
+        guard let game else { return "Game" }
+        if game.isRound, let c = OpeningCourse.course(game.course) { return c.name }
+        if ["White", "Black", "?", ""].contains(game.opponent.username) { return "Imported game" }
+        return game.source == .sparring ? "Free game" : game.opponent.username
     }
 
     private var analysisKey: String {
-        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)-\(batchOnThisGame != nil)-\(redoing)-\(games.soloProgress[gameId] != nil)"
+        "\(gameId)-\(game?.userColor.rawValue ?? "")-\(analysis == nil)-\(retry)-\(batchOnThisGame != nil)-\(redoing)-\(games.soloProgress[gameId] != nil)-\(needsSide)-\(parsed != nil)"
     }
 
     /// Batch analysis currently working on this game: show its progress instead of starting a second run.
@@ -95,95 +100,171 @@ struct GameReviewView: View {
         return b
     }
 
-    // MARK: Layout
+    // MARK: Asking first
 
-    @ViewBuilder
-    private func content(game: ChessGame, parsed: ParsedGame, width: CGFloat, proxy: ScrollViewProxy) -> some View {
-        let side = min(width - 32 - 18, 560)
-        VStack(spacing: 14) {
-            VStack(spacing: 8) {
-                PlayerStrip(player: game.opponent, isUser: false, result: nil)
-                HStack(spacing: 6) {
-                    EvalBar(eval: analysis?.evals[safe: ply], orientation: game.userColor)
-                        .frame(width: 12, height: side)
-                    BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
-                        .frame(width: side, height: side)
-                }
-                PlayerStrip(player: game.user, isUser: true, result: game.result)
+    private func asking(_ controller: PuzzleController, game: ChessGame, parsed: ParsedGame) -> some View {
+        let puzzle = questions[questionIndex]
+        let at = AutoPractice.ply(of: puzzle) ?? 0
+        return PuzzleScreen(controller: controller, item: MixItem(id: puzzle.id, puzzle: puzzle, context: .personal),
+                            position: questionIndex, total: questions.count, outcome: nil, showTopBar: false,
+                            task: parsed.sans.indices.contains(at) ? "Move \(parsed.positions[at].fullmoveNumber). You played \(parsed.sans[at]). What was better?" : nil,
+                            corner: "\(questionIndex + 1) of \(questions.count)",
+                            nextTitle: questionIndex + 1 < questions.count ? "Next one" : "See the whole game",
+                            onNext: nextQuestion, onClose: {})
+            .id(puzzle.id)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Button("Skip to the report") { endQuestions() }.buttonStyle(QuietButtonStyle()).padding(.bottom, 4)
             }
-            .id("board")
-
-            controls(parsed: parsed)
-
-            if let a = analysis {
-                if redoing { ownAnalysisStatus }
-                if let course = OpeningCourse.course(game.course),
-                   let debrief = OpeningDebrief(course: course, moves: parsed.moves, positions: parsed.positions, analysis: a,
-                                                userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
-                    OpeningDebriefCard(course: course, debrief: debrief, positions: parsed.positions, onJump: { go($0) },
-                                       onPlay: parsed.positions[0] == .start && MaiaEngine.isBundled
-                                           ? { playOn = playConfig(from: $0, game: game, parsed: parsed) } : nil)
-                }
-                accuracyRow(game: game, analysis: a)
-                reviewMetaBar(parsed: parsed, analysis: a)
-                EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
-                    .card()
-                keyMoments(game: game, parsed: parsed, analysis: a, proxy: proxy)
-                moveList(parsed: parsed, analysis: a)
-            } else {
-                analysisStatus
-                moveList(parsed: parsed, analysis: nil)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .animation(.smooth(duration: 0.35), value: analysis != nil)
     }
 
-    private func controls(parsed: ParsedGame) -> some View {
-        let n = parsed.moves.count
-        let cls: MoveClass? = ply > 0 ? analysis?.classes[safe: ply - 1] : nil
-        return HStack(spacing: 4) {
-            stepButton("backward.end.fill", label: "First move", enabled: ply > 0) { go(0) }
-            stepButton("chevron.left", label: "Previous move", enabled: ply > 0) { go(ply - 1) }
-            VStack(spacing: 2) {
-                HStack(spacing: 4) {
-                    Text(ply == 0 ? "Start" : parsed.moveLabel(ply - 1))
-                        .font(.headline.monospacedDigit())
-                    if let s = cls?.symbol {
-                        Text(s).font(.headline.bold()).foregroundStyle(cls!.color)
+    private func ask(_ i: Int) {
+        let p = questions[i]
+        let c = PuzzleController(puzzle: p, questions: ["What checks, captures and threats do you have?", p.unit?.questions.first ?? "Which enemy piece is weakest?"],
+                                 acceptsEngineEquivalents: true)
+        c.onFinished = { score in
+            // A miss is worth seeing again. Positions already saved move along in their own schedule.
+            if score != .clean { store.addPersonal(p, gameId: gameId) }
+            if store.hasPersonal(p.id) { store.record(p, context: .personal, score: score) }
+        }
+        questionIndex = i
+        controller = c
+    }
+
+    private func nextQuestion() {
+        Haptics.tap()
+        withAnimation(.smooth(duration: 0.3)) {
+            if questionIndex + 1 < questions.count { ask(questionIndex + 1) } else { endQuestions() }
+        }
+    }
+
+    private func endQuestions() {
+        controller?.cancel()
+        store.state.askedGames.insert(gameId)
+        let worst = questions.first.flatMap(AutoPractice.ply(of:))
+        withAnimation(.smooth(duration: 0.3)) {
+            controller = nil
+            questions = []
+        }
+        if let worst { go(worst) }
+    }
+
+    /// Once the analysis is there: ask about the worst moves the first time, and open on the worst one after that.
+    private func openAnalysis() {
+        guard !opened, let g = game, analysis != nil else { return }
+        opened = true
+        let found = AutoPractice.puzzles(from: g, rating: Int((store.state.rating / 50).rounded() * 50))
+        if !store.state.askedGames.contains(gameId), !found.isEmpty {
+            questions = found
+            withAnimation(.smooth(duration: 0.3)) { ask(0) }
+        } else if ply == 0, let worst = found.first.flatMap(AutoPractice.ply(of:)) {
+            go(worst)
+        }
+    }
+
+    // MARK: The report
+
+    private func report(game: ChessGame, parsed: ParsedGame) -> some View {
+        VStack(spacing: 0) {
+            BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
+                .padding(.trailing, 8).padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
+                .layoutPriority(1)
+            HStack(spacing: 0) {
+                stepButton("chevron.left", label: "Previous move", enabled: ply > 0) { go(ply - 1) }
+                MoveRibbon(sans: parsed.sans, classes: analysis?.classes, userColor: game.userColor, first: parsed.positions[0], ply: $ply)
+                stepButton("chevron.right", label: "Next move", enabled: ply < parsed.moves.count) { go(ply + 1) }
+            }
+            .frame(height: 48)
+            .overlay(alignment: .bottom) { RuleLine() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(summary(game)).font(.subheadline).foregroundStyle(Theme.pencil)
+                    if let a = analysis {
+                        if redoing { ownAnalysisStatus }
+                        if let course = OpeningCourse.course(game.course),
+                           let debrief = OpeningDebrief(course: course, moves: parsed.moves, positions: parsed.positions, analysis: a,
+                                                        userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
+                            OpeningVerdict(course: course, debrief: debrief, positions: parsed.positions, helped: game.helped == true, onJump: { go($0) })
+                        }
+                        notes(game: game, parsed: parsed, analysis: a)
+                        numbers(game: game, parsed: parsed, analysis: a)
+                    } else {
+                        analysisStatus
                     }
                 }
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                if let e = analysis?.evals[safe: ply] {
-                    Text(e.label).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                } else {
-                    Text("\(ply)/\(n)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+                .padding(16)
+                .animation(.smooth(duration: 0.35), value: analysis != nil)
             }
-            .frame(maxWidth: .infinity)
-            .contentTransition(.numericText())
-            stepButton("chevron.right", label: "Next move", enabled: ply < n) { go(ply + 1) }
-            stepButton("forward.end.fill", label: "Last move", enabled: ply < n) { go(n) }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 6)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+    }
+
+    private func summary(_ g: ChessGame) -> String {
+        var parts = [g.userColor.name]
+        if g.result != .unknown { parts.append(g.result.word.lowercased()) }
+        if g.source != .sparring {
+            parts.append(g.timeClassLabel.lowercased())
+            if let r = g.opponent.rating { parts.append("against \(String(r))") }
+        } else { parts.append("partner \(g.opponent.username.replacingOccurrences(of: "Sparring ", with: ""))") }
+        parts.append(g.endTime.formatted(.relative(presentation: .named)))
+        return parts.joined(separator: ", ")
     }
 
     private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .frame(width: 46, height: 40)
-                .contentShape(Rectangle())
+            Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 46, height: 48).contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle())
-        .foregroundStyle(enabled ? Theme.accent : Color.secondary.opacity(0.4))
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? Theme.accent : Theme.rule)
         .disabled(!enabled)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(label)
+    }
+
+    @ViewBuilder
+    private func notes(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
+        if a.keyMoments.isEmpty {
+            Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeader(title: a.keyMoments.count == 1 ? "The move to remember" : "Moves to remember")
+                ForEach(a.keyMoments) { m in
+                    if parsed.moves.indices.contains(m.ply) {
+                        MomentNote(moment: m, game: game, parsed: parsed, isShown: ply == m.ply,
+                                   onJump: { go(m.ply) },
+                                   onTrain: { unit in flow = store.flow(for: unit) },
+                                   onPlay: parsed.positions[0] == .start && MaiaEngine.isBundled
+                                       ? { playOn = playConfig(from: m.ply, game: game, parsed: parsed) } : nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func numbers(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
+        let accuracy = { (side: PieceColor) in game.accuracy(of: side).map { "\(Int($0.rounded()))%" } ?? "–" }
+        let target = store.state.settings.analysisLevel
+        return DisclosureGroup(isExpanded: $showNumbers) {
+            VStack(alignment: .leading, spacing: 14) {
+                TileRow {
+                    StatTile(value: accuracy(game.userColor), label: "Your accuracy")
+                    StatTile(value: accuracy(game.userColor.opposite), label: "Theirs")
+                    StatTile(value: a.evals[safe: ply]?.label ?? "–", label: "This position")
+                }
+                EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
+                Text("Higher is better for you. Drag to move through the game.").font(.footnote).foregroundStyle(Theme.pencil)
+                if let opening = parsed.opening { Text(opening.name).font(.note(.subheadline)).foregroundStyle(Theme.pencil) }
+                HStack {
+                    Text("Read at depth \(a.depth)").font(.footnote).foregroundStyle(Theme.pencil)
+                    Spacer()
+                    if target.depth > a.depth, !redoing {
+                        Button("Read again at \(target.depth)") { Haptics.tap(); redoing = true }.buttonStyle(SmallButtonStyle())
+                    }
+                }
+            }
+            .padding(.top, 12)
+        } label: {
+            Text("Numbers").font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+        }
+        .card()
     }
 
     @ViewBuilder
@@ -191,8 +272,7 @@ struct GameReviewView: View {
         if let b = batchOnThisGame {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Analyzing · Depth \(b.level.depth)", systemImage: "cpu")
-                        .font(.subheadline.weight(.semibold))
+                    Text("Reading the game…").font(.note(.body))
                     Spacer()
                     Text("\(Int(b.gameProgress * 100))%")
                         .font(.subheadline.monospacedDigit())
@@ -200,16 +280,13 @@ struct GameReviewView: View {
                         .contentTransition(.numericText())
                 }
                 ProgressCapsule(value: b.gameProgress * 100, total: 100)
-                Text("Part of “Analyze recent games”")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+                            }
             .card()
             .transition(.opacity)
         } else if let p = games.soloProgress[gameId] {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Analyzing", systemImage: "cpu").font(.subheadline.weight(.semibold))
+                    Text("Reading the game…").font(.note(.body))
                     Spacer()
                     Text("\(Int(p * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
@@ -227,8 +304,7 @@ struct GameReviewView: View {
         switch analyzer.phase {
         case .failed:
             VStack(spacing: 10) {
-                Label("Analysis didn't finish", systemImage: "exclamationmark.triangle")
-                    .font(.subheadline.weight(.semibold))
+                Text("Stockfish didn't finish.").font(.note(.body))
                 Button("Try again") { retry += 1 }
                     .buttonStyle(SecondaryButtonStyle())
             }
@@ -237,8 +313,7 @@ struct GameReviewView: View {
         default:
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Analyzing · Depth \(analyzer.activeLevel.depth)", systemImage: "cpu")
-                        .font(.subheadline.weight(.semibold))
+                    Text("Reading the game…").font(.note(.body))
                     Spacer()
                     if analyzer.progress > 0, let rem = analyzer.estimatedRemainingSeconds {
                         Text(AnalysisLevel.formatRemaining(rem))
@@ -256,97 +331,6 @@ struct GameReviewView: View {
             .card()
             .transition(.opacity)
         }
-    }
-
-    @ViewBuilder
-    private func reviewMetaBar(parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
-        let targetLevel = store.state.settings.analysisLevel
-        let canUpgrade = targetLevel.depth > a.depth
-        HStack(spacing: 8) {
-            if let opening = parsed.opening {
-                Label(opening.name, systemImage: "book")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            if a.depth > 0 {
-                Text("Depth \(a.depth)")
-                    .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
-            }
-            if canUpgrade, !redoing {
-                Button {
-                    Haptics.tap()
-                    redoing = true
-                } label: {
-                    Label("Re-analyze at Depth \(targetLevel.depth)", systemImage: "arrow.clockwise")
-                        .font(.caption.weight(.semibold))
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(.mini)
-                .tint(Theme.accent)
-            }
-        }
-        .padding(.horizontal, 4)
-    }
-
-    private func accuracyRow(game: ChessGame, analysis a: GameAnalysis) -> some View {
-        // In a game played on from an earlier position, only the moves made this time count.
-        let from = game.fromPly ?? 0
-        let isMine = { (ply: Int) in (ply % 2 == 0) == (startTurn == game.userColor) }
-        let accuracy = { (side: PieceColor) in game.accuracy(of: side).map { "\(Int($0.rounded()))" } ?? "–" }
-        let userMoves = a.classes.enumerated().filter { $0.offset >= from && isMine($0.offset) }.map(\.element)
-        return TileRow {
-            StatTile(value: accuracy(game.userColor), label: "Your accuracy", symbol: "scope")
-            StatTile(value: accuracy(game.userColor.opposite), label: "Opponent", symbol: "person", tint: .secondary)
-            StatTile(value: "\(userMoves.filter(\.isError).count)", label: "Mistakes", symbol: "exclamationmark.circle",
-                     tint: Theme.warning)
-        }
-    }
-
-    private var startTurn: PieceColor { parsed?.positions.first?.turn ?? .white }
-
-    @ViewBuilder
-    private func keyMoments(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis, proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeader(title: "Key moments", trailing: a.keyMoments.isEmpty ? nil : "\(a.keyMoments.count)")
-            if a.keyMoments.isEmpty {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(Theme.success)
-                    Text("No big mistakes. Clean game.").font(.subheadline.weight(.medium))
-                    Spacer()
-                }
-                .card()
-            } else {
-                ForEach(a.keyMoments) { m in
-                    KeyMomentCard(moment: m, game: game, parsed: parsed,
-                                  onJump: {
-                                      go(m.ply)
-                                      withAnimation(.smooth) { proxy.scrollTo("board", anchor: .top) }
-                                  },
-                                  onTrain: { unit in flow = trainFlow(for: unit) },
-                                  onPlay: { playOn = playConfig(from: m.ply, game: game, parsed: parsed) })
-                }
-            }
-        }
-    }
-
-    private func moveList(parsed: ParsedGame, analysis a: GameAnalysis?) -> some View {
-        DisclosureGroup(isExpanded: $showMoves) {
-            MoveListGrid(parsed: parsed, classes: a?.classes, ply: $ply)
-                .padding(.top, 10)
-        } label: {
-            Label("All moves", systemImage: "list.number")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.primary)
-        }
-        .tint(Theme.accent)
-        .card()
     }
 
     @ToolbarContentBuilder
@@ -373,7 +357,7 @@ struct GameReviewView: View {
                     }
                 }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis")
             }
         }
     }
@@ -394,8 +378,8 @@ struct GameReviewView: View {
         parsed = p
         board.interactive = false
         board.orientation = g.userColor
-        ply = 0
         board.setPosition(p.positions[0])
+        openAnalysis()
         decorate()
     }
 
@@ -424,18 +408,19 @@ struct GameReviewView: View {
         decorate()
     }
 
-    /// Best-move arrow and a colored square for the last move's grade.
+    /// What went wrong and what was better, for the move about to be played. The square of a graded move gets its color.
     private func decorate() {
         guard let p = parsed else { return }
         var arrows: [BoardArrow] = []
         var marks: [Square: Color] = [:]
         if let a = analysis {
             if ply > 0, let cls = a.classes[safe: ply - 1], cls.symbol != nil {
-                marks[p.moves[ply - 1].to] = cls.color.opacity(0.45)
+                marks[p.moves[ply - 1].to] = (cls.isError ? Theme.slip : Theme.gold).opacity(0.4)
             }
             if ply < p.moves.count, let cls = a.classes[safe: ply], cls.symbol != nil,
                let b = a.best[safe: ply] ?? nil, let m = Move(uci: b) {
-                arrows.append(BoardArrow(from: m.from, to: m.to, color: Theme.accent))
+                if cls.isError { arrows.append(BoardArrow(from: p.moves[ply].from, to: p.moves[ply].to, color: Theme.slip)) }
+                arrows.append(BoardArrow(from: m.from, to: m.to))
             }
         }
         board.arrows = arrows
@@ -444,7 +429,7 @@ struct GameReviewView: View {
 
     private func analyzeIfNeeded() async {
         if parsed == nil { setUp() }
-        guard let g = game, parsed != nil, batchOnThisGame == nil, games.soloProgress[gameId] == nil else { return }
+        guard let g = game, parsed != nil, !needsSide, batchOnThisGame == nil, games.soloProgress[gameId] == nil else { return }
         guard analysis == nil || redoing else {
             noteReviewed(g)
             return
@@ -468,7 +453,7 @@ struct GameReviewView: View {
     }
 
     private func noteReviewed(_ g: ChessGame) {
-        store.markPlan(.play)
+        store.markPlan(.review)
         // Only the one Today would suggest, or reviewing an older game would bring that one back.
         let newest = games.visibleGames(username: store.state.settings.username).first { $0.source == .chesscom && $0.userColorKnown }
         if g.id == newest?.id, store.state.lastReviewed != g.id { store.state.lastReviewed = g.id }
@@ -482,79 +467,123 @@ struct GameReviewView: View {
         return SparringGameConfig(userColor: game.userColor, band: band, userElo: SparringLevel.elo(band),
                                   playedMoves: Array(parsed.moves.prefix(ply)), course: game.course, fromPly: ply)
     }
-
-    private func openPendingReview() {
-        guard let id = pendingReview else { return }
-        pendingReview = nil
-        router.openGameId = id
-    }
-
-    private func trainFlow(for unit: Unit) -> LearnFlow {
-        store.progress(unit).lessonDone ? .practice(unit) : .lesson(unit)
-    }
-
-    @ViewBuilder
-    private func flowView(_ f: LearnFlow) -> some View {
-        switch f {
-        case .lesson(let u):
-            LessonFlowView(unit: u) { startPractice in
-                flow = nil
-                if startPractice {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { flow = .practice(u) }
-                }
-            }
-        case .practice(let u), .testOut(let u):
-            PuzzleSessionView(source: .practice(u, count: 10)) { flow = nil }
-        case .mix: EmptyView()
-        }
-    }
 }
 
 // MARK: - Pieces of the review
 
-private struct PlayerStrip: View {
-    let player: GamePlayer
-    let isUser: Bool
-    let result: GameResult?
+/// Asked once for a pasted game whose names we don't know.
+private struct SideQuestion: View {
+    let game: ChessGame
+    let final: Position
+    var pick: (PieceColor) -> Void
+
+    /// The names help you pick, unless the game came without them.
+    private func label(_ c: PieceColor) -> String {
+        let name = c == .white ? game.white.username : game.black.username
+        return name.isEmpty || name == "?" || name == c.name ? c.name : "\(c.name), \(name)"
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: isUser ? "person.fill" : "person")
-                .font(.caption)
-                .foregroundStyle(isUser ? Theme.accent : .secondary)
-            Text(player.username)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-            if let r = player.rating {
-                Text(verbatim: "\(r)").font(.subheadline).foregroundStyle(.secondary)
+        VStack(spacing: 20) {
+            Spacer()
+            MiniBoard(position: final).frame(maxWidth: 260)
+            Text("Which side were you?").font(.note(.title2, .semibold)).foregroundStyle(Theme.ink)
+            VStack(spacing: 10) {
+                Button(label(.white)) { pick(.white) }.buttonStyle(SecondaryButtonStyle())
+                Button(label(.black)) { pick(.black) }.buttonStyle(SecondaryButtonStyle())
             }
             Spacer()
-            if let result, result != .unknown {
-                Chip(text: result.word, color: result.color)
-            }
         }
-        .padding(.horizontal, 4)
+        .padding(16)
     }
 }
 
-struct EvalBar: View {
-    let eval: Eval?
-    let orientation: PieceColor
+/// The game's moves as one line you can scroll. Your mistakes are circled in red.
+struct MoveRibbon: View {
+    let sans: [String]
+    let classes: [MoveClass]?
+    let userColor: PieceColor
+    var first: Position = .start
+    @Binding var ply: Int
 
     var body: some View {
-        let w = (eval?.whiteWin ?? 50) / 100
-        GeometryReader { geo in
-            ZStack(alignment: orientation == .white ? .bottom : .top) {
-                Rectangle().fill(Color(white: 0.24))
-                Rectangle().fill(Color(white: 0.95))
-                    .frame(height: geo.size.height * w)
+        let offset = first.turn == .white ? 0 : 1
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(Array(sans.enumerated()), id: \.offset) { i, san in
+                        let white = (i + offset) % 2 == 0
+                        if white || i == 0 {
+                            Text("\(first.fullmoveNumber + (i + offset) / 2)\(white ? "." : "…")")
+                                .font(.note(.footnote)).foregroundStyle(Theme.pencil).padding(.leading, 8)
+                        }
+                        Button { ply = i + 1 } label: { cell(san, slip: isSlip(i, white: white), current: ply == i + 1) }
+                            .buttonStyle(.plain)
+                            .id(i + 1)
+                    }
+                }
+                .padding(.horizontal, 12)
             }
+            .onAppear { proxy.scrollTo(ply, anchor: .center) }
+            .onChange(of: ply) { _, p in withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo(p, anchor: .center) } }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Color.primary.opacity(0.08)))
-        .animation(.smooth(duration: 0.35), value: w)
-        .accessibilityElement()
-        .accessibilityLabel("Evaluation \(eval?.label ?? "unknown")")
+        .frame(height: 44)
+    }
+
+    private func isSlip(_ i: Int, white: Bool) -> Bool {
+        guard let classes, classes.indices.contains(i) else { return false }
+        return classes[i].isError && white == (userColor == .white)
+    }
+
+    private func cell(_ san: String, slip: Bool, current: Bool) -> some View {
+        Text(san)
+            .font(.move(.callout, current ? .bold : .regular))
+            .foregroundStyle(slip ? Theme.failure : Theme.ink)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 5)
+            .overlay { if slip { Ellipse().strokeBorder(Theme.failure, lineWidth: 1.5) } }
+            .overlay(alignment: .bottom) { if current { Rectangle().fill(Theme.accent).frame(height: 2).offset(y: 5) } }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+            .accessibilityLabel(slip ? "\(san), a mistake" : san)
+            .accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+/// One line that says what a game taught you.
+enum GameHeadline {
+    static func sentence(_ g: ChessGame) -> String {
+        guard let a = g.analysis, let pgn = g.parsed, a.fits(moves: pgn.moves) else { return "Not read yet" }
+        let positions = pgn.positions
+        if g.isRound, let course = OpeningCourse.course(g.course),
+           let d = OpeningDebrief(course: course, moves: pgn.moves, positions: positions, analysis: a, userColor: g.userColor, won: false) {
+            if let m = d.moments.first { return "\(positions[m.ply].numbered(m.played)), \(positions[m.ply].san(m.best)) was better" }
+            if !d.playedOpening, !d.ruledOut { return "Never became a \(course.name)" }
+            return d.win >= 60 ? "Came out better" : d.isGood ? "Came out level" : "Came out worse"
+        }
+        let drop = { (ply: Int) in a.evals[ply].win(for: g.userColor) - a.evals[ply + 1].win(for: g.userColor) }
+        guard let m = a.keyMoments.max(by: { drop($0.ply) < drop($1.ply) }) else { return "No big mistakes" }
+        return what(m, analysis: a, positions: positions) + ", move \(positions[m.ply].fullmoveNumber)"
+    }
+
+    private static func what(_ m: KeyMoment, analysis a: GameAnalysis, positions: [Position]) -> String {
+        let p = positions[m.ply]
+        switch m.motif {
+        case .mateIn1: return "Missed mate in one"
+        case .mateIn2: return "Missed mate in two"
+        case .mate: return "Missed a forced mate"
+        case .fork: return "Missed a fork"
+        case .discoveredAttack: return "Missed a discovered attack"
+        case .hangingPiece:
+            return "Missed a free \(Move(uci: m.best).flatMap { p.capturedPiece($0) }?.kind.name ?? "piece")"
+        case .generic:
+            // What the other side could do about it says more than the grade.
+            if m.refutation != nil, let reply = a.best[m.ply + 1].flatMap({ Move(uci: $0) }) {
+                if let lost = positions[m.ply + 1].capturedPiece(reply) { return "Lost a \(lost.kind.name)" }
+                return "Walked into mate"
+            }
+            return "Slipped with \(Move(uci: m.played).map { p.san($0) } ?? m.played)"
+        }
     }
 }
 
@@ -569,24 +598,24 @@ struct EvalGraph: View {
     }
 
     var body: some View {
-        let points = analysis.evals.enumerated().map { Point(id: $0.offset, win: $0.element.whiteWin) }
+        let points = analysis.evals.enumerated().map { Point(id: $0.offset, win: $0.element.win(for: userColor)) }
         let n = max(1, points.count - 1)
-        let marks = analysis.keyMoments.map { m in (m, analysis.evals[safe: m.ply + 1]?.whiteWin ?? 50) }
+        let marks = analysis.keyMoments.map { m in (m, analysis.evals[safe: m.ply + 1]?.win(for: userColor) ?? 50) }
         VStack(alignment: .leading, spacing: 8) {
             Chart {
                 ForEach(points) { p in
-                    AreaMark(x: .value("Ply", p.id), yStart: .value("Base", 0), yEnd: .value("White", p.win))
+                    AreaMark(x: .value("Ply", p.id), yStart: .value("Base", 0), yEnd: .value("You", p.win))
                         .interpolationMethod(.monotone)
-                        .foregroundStyle(Color(white: 0.95))
+                        .foregroundStyle(Theme.accent.opacity(0.25))
                 }
                 RuleMark(y: .value("Even", 50))
-                    .foregroundStyle(Color.gray.opacity(0.5))
+                    .foregroundStyle(Theme.rule)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 RuleMark(x: .value("Now", ply))
                     .foregroundStyle(Theme.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2))
                 ForEach(marks, id: \.0.id) { m, win in
-                    PointMark(x: .value("Ply", m.ply + 1), y: .value("White", win))
+                    PointMark(x: .value("Ply", m.ply + 1), y: .value("You", win))
                         .foregroundStyle(m.kind.color)
                         .symbolSize(44)
                 }
@@ -597,8 +626,7 @@ struct EvalGraph: View {
             .chartYAxis(.hidden)
             .chartLegend(.hidden)
             .chartPlotStyle { plot in
-                plot.background(Color(white: 0.24))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                plot.overlay(alignment: .bottom) { RuleLine() }
             }
             .chartOverlay { proxy in
                 GeometryReader { geo in
@@ -614,20 +642,22 @@ struct EvalGraph: View {
                 }
             }
             .frame(height: 92)
-            .accessibilityLabel("Evaluation graph")
+            .accessibilityLabel("How the game went, from your side")
         }
     }
 
     private func jump(to t: Int) { ply = t }
 }
 
-private struct KeyMomentCard: View {
+/// A note next to the game: the move, what was better and why.
+private struct MomentNote: View {
     let moment: KeyMoment
     let game: ChessGame
     let parsed: ParsedGame
+    let isShown: Bool
     var onJump: () -> Void
     var onTrain: (Unit) -> Void
-    var onPlay: () -> Void
+    var onPlay: (() -> Void)?
 
     @EnvironmentObject private var store: Store
 
@@ -635,91 +665,47 @@ private struct KeyMomentCard: View {
     private var added: Bool { store.hasPersonal(puzzleId) }
 
     var body: some View {
-        if moment.ply >= 0, moment.ply < parsed.moves.count {
-            card(pos: parsed.positions[moment.ply])
-        }
-    }
-
-    @ViewBuilder
-    private func card(pos: Position) -> some View {
-        let best = Move(uci: moment.best)
-        let played = Move(uci: moment.played)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Chip(text: moment.kind.label, color: moment.kind.color)
-                Text("Move \(pos.fullmoveNumber)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                if moment.motif != .generic {
-                    Text(moment.motif.label).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-            }
+        let pos = parsed.positions[moment.ply]
+        let best = Move(uci: moment.best).map { pos.san($0) } ?? moment.best
+        VStack(alignment: .leading, spacing: 10) {
             Button(action: onJump) {
                 HStack(alignment: .top, spacing: 12) {
-                    MiniBoard(position: pos, orientation: game.userColor,
-                              lastMove: moment.ply > 0 ? parsed.moves[moment.ply - 1] : nil,
-                              arrows: [played.map { BoardArrow(from: $0.from, to: $0.to, color: Theme.failure) },
-                                       best.map { BoardArrow(from: $0.from, to: $0.to, color: Theme.accent) }].compactMap { $0 })
-                        .frame(width: 116, height: 116)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            moveTag(parsed.sans[moment.ply], color: Theme.failure, symbol: "xmark")
-                            moveTag(best.map { pos.san($0) } ?? moment.best, color: Theme.accent, symbol: "checkmark")
-                        }
-                        Text(moment.why)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let r = moment.refutation {
-                            Text(r)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                    Text("\(pos.fullmoveNumber)").font(.move(.subheadline)).foregroundStyle(Theme.failure)
+                        .frame(minWidth: 30, minHeight: 30)
+                        .overlay(Circle().strokeBorder(Theme.failure, lineWidth: 1.4))
+                    VStack(alignment: .leading, spacing: 4) {
+                        (Text(parsed.sans[moment.ply]).font(.move(.body)).foregroundStyle(Theme.failure).strikethrough()
+                         + Text("  ") + Text(best).font(.move(.body, .semibold)).foregroundStyle(Theme.accent))
+                        Text(moment.why).font(.note(.body)).foregroundStyle(Theme.ink)
+                        if let r = moment.refutation { Text(r).font(.note(.subheadline)).foregroundStyle(Theme.pencil) }
                     }
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
+                .contentShape(Rectangle())
             }
-            .buttonStyle(PressableStyle())
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the position")
 
-            HStack(spacing: 8) {
-                // Saved positions come back in the Daily mix; tapping again takes this one out.
-                Button(action: added ? remove : practice) {
-                    Label(added ? "In your mix" : "Save for practice", systemImage: added ? "checkmark" : "plus")
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .buttonStyle(CompactButtonStyle(filled: false))
-                .accessibilityHint(added ? "Takes it out of your Daily mix" : "Adds it to your Daily mix")
-                if parsed.positions[0] == .start, MaiaEngine.isBundled {
-                    Button(action: onPlay) {
-                        Label("Play from here", systemImage: "play.fill").lineLimit(1).minimumScaleFactor(0.8)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if let onPlay { Button("Play from here", action: onPlay).buttonStyle(SmallButtonStyle()) }
+                    // Saved positions come back in the Daily mix; tapping again takes this one out.
+                    Button(added ? "Saved" : "Save", systemImage: added ? "checkmark" : "plus", action: added ? remove : save)
+                        .buttonStyle(SmallButtonStyle())
+                        .accessibilityHint(added ? "Takes it out of your Daily mix" : "Adds it to your Daily mix")
+                    if let unit = moment.motif.unit {
+                        Button("Practice \(unit.title.lowercased())") { onTrain(unit) }.buttonStyle(SmallButtonStyle())
                     }
-                    .buttonStyle(CompactButtonStyle(filled: true))
                 }
-            }
-            if let unit = moment.motif.unit {
-                Button { onTrain(unit) } label: {
-                    Label("Train \(unit.title.lowercased())", systemImage: unit.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .foregroundStyle(Theme.accent)
+                .padding(.leading, 42)
             }
         }
-        .card()
+        .padding(.vertical, 12)
+        .background(isShown ? Theme.accentSoft.padding(.horizontal, -16) : nil)
+        .overlay(alignment: .top) { RuleLine() }
         .animation(.smooth(duration: 0.25), value: added)
-    }
-
-    private func moveTag(_ text: String, color: Color, symbol: String) -> some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol).font(.caption2.bold())
-            Text(text).font(.subheadline.weight(.bold).monospaced())
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.13), in: Capsule())
     }
 
     private func remove() {
@@ -727,72 +713,12 @@ private struct KeyMomentCard: View {
         Haptics.tap()
     }
 
-    private func practice() {
+    private func save() {
         let rating = Int((store.state.rating / 50).rounded() * 50)
         guard let p = PersonalPuzzle.make(from: moment, game: game, positions: parsed.positions,
                                           moves: parsed.moves, rating: rating) else { return }
         store.addPersonal(p, gameId: game.id)
         Haptics.success()
-    }
-}
-
-struct CompactButtonStyle: ButtonStyle {
-    var filled: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(filled ? Color.white : Theme.accent)
-            .background(filled ? Theme.accent : Theme.accentSoft, in: Capsule())
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-private struct MoveListGrid: View {
-    let parsed: ParsedGame
-    let classes: [MoveClass]?
-    @Binding var ply: Int
-
-    var body: some View {
-        let offset = parsed.positions[0].turn == .white ? 0 : 1
-        let rows = (parsed.moves.count + offset + 1) / 2
-        LazyVGrid(columns: [GridItem(.fixed(30), alignment: .trailing), GridItem(.flexible()), GridItem(.flexible())],
-                  alignment: .leading, spacing: 4) {
-            ForEach(0..<rows, id: \.self) { r in
-                Text("\(parsed.positions[0].fullmoveNumber + r).")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                cell(r * 2 - offset)
-                cell(r * 2 + 1 - offset)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func cell(_ i: Int) -> some View {
-        if i >= 0, i < parsed.moves.count {
-            let cls = classes?[safe: i]
-            Button { ply = i + 1 } label: {
-                HStack(spacing: 4) {
-                    Text(parsed.sans[i]).font(.subheadline.monospaced())
-                    if let cls, let s = cls.symbol {
-                        Text(s).font(.caption.bold()).foregroundStyle(cls.color)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(ply == i + 1 ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        } else {
-            Color.clear.frame(height: 1)
-        }
     }
 }
 

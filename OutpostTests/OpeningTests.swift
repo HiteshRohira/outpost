@@ -197,6 +197,84 @@ final class OpeningTests: XCTestCase {
         XCTAssertEqual(CourseProgress.rollStyle(level: 1, roll: 0.999), .strong)
     }
 
+    func testHelpCountsHalf() {
+        func play(_ helped: [Bool]) -> CourseProgress {
+            var p = CourseProgress(band: 1200)
+            for (i, h) in helped.enumerated() { p.add(CourseGame(gameId: "\(i)", date: .now, goodOpening: true, points: 1, helped: h)) }
+            return p
+        }
+        XCTAssertEqual(play([false, false, true]).credit, 2.5)
+        XCTAssertEqual(play([false, false, false, true, true]).level, 2, "three and two halves make four")
+        XCTAssertEqual(play([false, false, true, true, true]).level, 1)
+    }
+
+    private static let londonRound = "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6 Bg3 O-O Bd3 b6 O-O Bb7 Qe2 Re8 Rfe1 a6 h3 a5"
+
+    private func moves(_ sans: String) -> [Move] {
+        var p = Position.start
+        return sans.split(separator: " ").map { s in
+            let m = p.move(fromSAN: String(s))!
+            p = p.applying(m)
+            return m
+        }
+    }
+
+    func testARoundEndsAfterTwelveMovesEach() throws {
+        let line = moves(Self.londonRound)
+        XCTAssertEqual(line.count, OpeningDebrief.roundPly)
+        let c = SparringController(config: SparringGameConfig(userColor: .white, band: 1200, userElo: 1200, playedMoves: line, course: "london", courseLevel: 1))
+        var ended: ChessGame?
+        c.start(username: "") { g, _ in ended = g }
+        XCTAssertEqual(c.result?.kind, .round)
+        XCTAssertEqual(ended?.isRound, true)
+        XCTAssertEqual(ended?.result, .unknown, "nobody won")
+
+        // Playing the same position out goes on.
+        let on = try XCTUnwrap(SparringGameConfig.playOut(XCTUnwrap(ended), band: 1200, userElo: 1200))
+        let d = SparringController(config: on)
+        XCTAssertFalse(d.isRound)
+        d.start(username: "") { _, _ in }
+        XCTAssertNil(d.result)
+        d.stop()
+    }
+
+    func testThePartnerPlaysTheReplyYouAskedFor() async throws {
+        let line = moves("d4 d5 Bf4"), wanted = Move(uci: "h7h6")!
+        let c = SparringController(config: SparringGameConfig(userColor: .white, band: 1200, userElo: 1200, playedMoves: line, course: "london",
+                                                              courseLevel: 1, fromPly: 0, reply: wanted))
+        XCTAssertEqual(OpeningCourse.course("london")!.firstMoveCount, 3)
+        c.start(username: "") { _, _ in }
+        for _ in 0..<40 where c.moves.count < 4 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(c.moves.last, wanted)
+        c.stop()
+    }
+
+    func testGivingUpEarlyLeavesYourMarksAlone() {
+        func game(_ sans: String) -> ChessGame {
+            var g = Fixtures.game(pgn: sans + " 0-1", whiteWins: false)
+            g = ChessGame(id: g.id, url: nil, pgn: g.pgn, endTime: g.endTime, timeClass: "", white: g.white,
+                          black: GamePlayer(username: "Sparring", rating: SparringLevel.elo(1200), result: "win"),
+                          userColor: .white, userColorKnown: true, source: .sparring, analysis: nil, course: "london", courseLevel: 1)
+            let n = g.parsed!.positions.count
+            g.analysis = Fixtures.analysis(g.parsed!, cps: Array(repeating: 20, count: n), best: Array(repeating: nil, count: n))
+            return g
+        }
+        let store = Store(inMemory: true)
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
+        store.gameAnalyzed(game("1. d4 d5 2. Bf4 Nf6"))
+        XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 0)
+        store.gameAnalyzed(game("1. d4 d5 2. Bf4 Nf6 3. e3 e6 4. Nf3 c5"))
+        XCTAssertEqual(store.state.courses["london"]?.gamesPlayed, 1)
+    }
+
+    func testAGameSaysWhatHappenedInIt() {
+        var g = Fixtures.game(pgn: "1. e4 e5 2. Nf3 Nc6 3. a3 Nf6 1-0")
+        XCTAssertEqual(GameHeadline.sentence(g), "Not read yet")
+        g.analysis = Fixtures.analysis(g.parsed!, cps: Array(repeating: 20, count: 7), best: Array(repeating: nil, count: 7))
+        XCTAssertEqual(GameHeadline.sentence(g), "No big mistakes")
+        XCTAssertEqual(GameHeadline.sentence(londonGame().0), "3. a3, c4 was better")
+    }
+
     // MARK: After a game
 
     /// 1. d4 d5 2. Bf4 f6? (missed: 3. e3 is fine but suppose c4 was best) and a slip of our own later.

@@ -41,7 +41,7 @@ struct ChessComUsernameField: View {
             .padding(.vertical, boxed ? 8 : 0)
             .background {
                 if boxed {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(.tertiarySystemFill))
+                    RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.track)
                 }
             }
             if let problem = problem ?? nameProblem {

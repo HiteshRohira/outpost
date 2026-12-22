@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Sessions launched from coaching
 
-/// A practice session started from Coach Insights, the Games card or Train.
+/// A practice session started from the numbers page.
 enum CoachSession: Identifiable {
     case puzzles([MixItem], title: String)
     case learn(LearnFlow)
@@ -38,7 +38,7 @@ enum CoachLauncher {
         return .learn(store.progress(unit).lessonDone ? .practice(unit) : .lesson(unit))
     }
 
-    /// Personal key moments are saved to Train so they also come back in spaced review.
+    /// Personal key moments are saved so they also come back in spaced review.
     static func mistakesSession(profile: CoachProfile, store: Store) -> CoachSession? {
         let picked = Array(profile.mistakePuzzles.prefix(10))
         guard !picked.isEmpty else { return nil }
@@ -114,8 +114,8 @@ struct CoachInsightsView: View {
             .animation(.smooth(duration: 0.3), value: openingSide)
             .animation(.smooth(duration: 0.3), value: showAllOpenings)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Coach Insights")
+        .paper()
+        .navigationTitle("Your numbers")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             // Open on the side with more games.
@@ -229,10 +229,7 @@ struct CoachInsightsView: View {
                                 launch(.learnUnit(u), profile: p)
                             }
                         }
-                        .font(.subheadline.bold())
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .tint(spot.tint)
+                        .buttonStyle(SmallButtonStyle())
                     }
                 }
                 if !p.mistakePuzzles.isEmpty {
@@ -256,16 +253,11 @@ private struct RecommendationCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: rec.symbol)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(rec.tint)
-                    .frame(width: 44, height: 44)
-                    .background(rec.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Next for you")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(rec.title).font(.title3.bold())
+                    Text(rec.title).font(.note(.title3, .semibold))
                     Text(rec.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -357,178 +349,8 @@ private struct OpeningRow: View {
             Spacer(minLength: 8)
             if !report.practicePuzzles.isEmpty {
                 Button("Practice", action: practice)
-                    .font(.subheadline.bold())
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(report.earlyErrors > 0 ? Theme.warning : Theme.accent)
+                    .buttonStyle(SmallButtonStyle())
                     .accessibilityHint("Rehearse positions from your \(report.name) games")
-            }
-        }
-    }
-}
-
-// MARK: - Games tab cards
-
-/// Compact summary at the top of Games; taps through to `CoachInsightsView`.
-struct CoachSummaryCard: View {
-    let profile: CoachProfile
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "chart.bar.xaxis")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 40, height: 40)
-                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Coach Insights").font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-        }
-        .card()
-        .contentShape(Rectangle())
-    }
-
-    private var subtitle: String {
-        var parts: [String] = []
-        if let w = profile.weakestPhase,
-           let s = profile.phases.first(where: { $0.phase == w }),
-           profile.phases.filter({ $0.moveCount > 0 }).count > 1 {
-            parts.append("Focus: \(w.title) (\(Int(s.averageAccuracy.rounded()))%)")
-        }
-        if let spot = profile.blindSpots.first {
-            parts.append(spot.title)
-        } else if let top = profile.allOpenings.first {
-            parts.append(top.name)
-        }
-        if parts.isEmpty {
-            return "\(profile.analyzedCount) analyzed game\(profile.analyzedCount == 1 ? "" : "s")"
-        }
-        return parts.joined(separator: " · ")
-    }
-}
-
-/// "Analyze recent games" with live progress, estimated time and Cancel.
-struct BatchAnalyzeCard: View {
-    let list: [ChessGame]
-    let hasInsights: Bool
-
-    @EnvironmentObject private var store: Store
-    @EnvironmentObject private var games: GamesStore
-
-    static let maxCount = 5
-
-    private var pending: [ChessGame] {
-        // Lazy, so only the first few games are parsed, not the whole list.
-        Array(list.lazy.filter { $0.analysis == nil && ($0.parsed?.moves.count ?? 0) >= 2 }.prefix(Self.maxCount))
-    }
-
-    var body: some View {
-        Group {
-            if let b = games.batchProgress {
-                running(b)
-            } else if !pending.isEmpty {
-                idle
-            }
-        }
-        .animation(.smooth(duration: 0.3), value: games.batchProgress == nil)
-    }
-
-    private var idle: some View {
-        let level = store.state.settings.analysisLevel
-        let bench = store.state.settings.benchmarkMsPerMove
-        let items = pending
-        let estimate = items.reduce(0.0) {
-            $0 + level.estimatedSeconds(plies: $1.parsed?.moves.count ?? 80, benchmarkMsPerMove: bench)
-        }
-        return RowCard(symbol: "sparkles", title: hasInsights ? "Analyze recent games" : "Build your coach profile",
-                       subtitle: "\(items.count) game\(items.count == 1 ? "" : "s") · \(AnalysisLevel.formatDuration(estimate))") {
-            Button("Analyze") {
-                Haptics.tap()
-                games.startBatchAnalysis(from: list, level: level, benchmarkMsPerMove: bench, maxCount: Self.maxCount)
-            }
-            .font(.subheadline.bold())
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .tint(Theme.accent)
-        }
-        .transition(.opacity)
-    }
-
-    private func running(_ b: GamesStore.BatchProgress) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Label("Game \(b.currentIndex) of \(b.totalCount)", systemImage: "cpu")
-                    .font(.subheadline.weight(.semibold))
-                    .contentTransition(.numericText())
-                Spacer()
-                if let rem = b.estimatedRemainingSeconds {
-                    Text(AnalysisLevel.formatRemaining(rem))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.numericText())
-                }
-                Button {
-                    Haptics.tap()
-                    games.cancelBatchAnalysis()
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Cancel analysis")
-            }
-            ProgressView(value: b.overallProgress)
-                .tint(Theme.accent)
-                .animation(.smooth(duration: 0.25), value: b.overallProgress)
-            Text("vs \(b.currentOpponent)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-        .card()
-        .transition(.opacity)
-    }
-}
-
-// MARK: - Train row
-
-/// "From your games: Focus" row for Train; starts the top recommendation in one tap.
-struct CoachFocusRow: View {
-    let profile: CoachProfile
-    var start: (CoachRecommendation) -> Void
-    var openInsights: () -> Void
-
-    var body: some View {
-        if let rec = profile.topRecommendation {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    SectionHeader(title: "Focus from your games")
-                    Button("Insights", action: openInsights)
-                        .font(.caption.weight(.semibold))
-                        .tint(Theme.accent)
-                        .padding(.trailing, 4)
-                }
-                Button { start(rec) } label: {
-                    RowCard(symbol: rec.symbol, tint: rec.tint, title: rec.title, subtitle: rec.subtitle) {
-                        Text(rec.cta)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(rec.tint, in: Capsule())
-                    }
-                }
-                .buttonStyle(PressableStyle())
             }
         }
     }

@@ -64,6 +64,9 @@ enum AutoPractice {
         return found.sorted { drop($0.ply) > drop($1.ply) }.prefix(perGame).map(\.puzzle)
     }
 
+    /// Which half-move of its game a position came from. Personal puzzle ids are `game-<gameId>-<ply>`.
+    static func ply(of p: Puzzle) -> Int? { p.id.split(separator: "-").last.flatMap { Int($0) } }
+
     static func openingPuzzle(_ m: OpeningDebrief.Moment, game: ChessGame, positions: [Position], moves: [Move], rating: Int) -> Puzzle {
         let id = "game-\(game.id)-\(m.ply)"
         // Openings rarely have just one right move: accept every sound one.
@@ -110,6 +113,9 @@ extension Store {
 
     // MARK: Opening courses
 
+    /// Resigning before this many half-moves leaves your marks alone.
+    static let shortestRound = 8
+
     func startCourse(_ course: OpeningCourse, band: Int) {
         if state.courses[course.id] == nil { state.courses[course.id] = CourseProgress(band: band) }
         state.activeCourse = course.id
@@ -134,11 +140,14 @@ extension Store {
         guard let course = OpeningCourse.course(game.course), game.fromPly == nil, let a = game.analysis, let pgn = game.parsed,
               var progress = state.courses[course.id], game.courseLevel == progress.level,
               game.opponent.rating == SparringLevel.elo(progress.band), // the partner was changed halfway
+              // Stopping after a few moves isn't a bad opening, it's no opening at all.
+              pgn.moves.count >= Self.shortestRound || game.user.result != "resigned",
               let debrief = OpeningDebrief(course: course, moves: pgn.moves, positions: pgn.positions, analysis: a,
                                           userColor: game.userColor, won: game.result == .win)
         else { return }
-        let points = switch game.result { case .win: 1.0; case .draw: 0.5; default: 0.0 }
-        progress.add(CourseGame(gameId: game.id, date: game.endTime, goodOpening: debrief.isGood, points: points))
+        // A round has no winner, so coming out well is the point it scores.
+        let points = switch game.result { case .win: 1.0; case .draw: 0.5; case .loss: 0.0; case .unknown: debrief.isGood ? 1.0 : 0.0 }
+        progress.add(CourseGame(gameId: game.id, date: game.endTime, goodOpening: debrief.isGood, points: points, helped: game.helped))
         state.courses[course.id] = progress
     }
 }

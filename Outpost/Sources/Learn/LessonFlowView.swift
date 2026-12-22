@@ -19,7 +19,20 @@ enum MoveDescriber {
         if let c = captured { return "\(san) takes the \(c.kind.name)." }
         let targets = forkTargets(m, in: pos)
         if targets.count >= 2 { return "\(san) attacks the \(targets[0].name) and the \(targets[1].name) at once." }
-        return "\(san): a quiet move that sets up a threat."
+        return "\(san) is a quiet move. The threat comes next."
+    }
+
+    /// Why a puzzle's answer works: what the first move does and, in longer ones, what it leads to.
+    static func explain(_ p: Puzzle) -> String {
+        guard var pos = p.startPosition, let first = Move(uci: p.moves[p.firstSolverPly]) else { return "" }
+        let opening = describe(first, in: pos)
+        guard p.solverMoveCount > 1 else { return opening }
+        for uci in p.moves[p.firstSolverPly..<(p.moves.count - 1)] {
+            guard let m = Move(uci: uci) else { return opening }
+            pos = pos.applying(m)
+        }
+        guard let last = Move(uci: p.moves[p.moves.count - 1]) else { return opening }
+        return opening + " It ends with: " + describe(last, in: pos)
     }
 
     /// Enemy pieces the moved piece attacks after the move, most valuable first.
@@ -72,15 +85,7 @@ struct LessonFlowView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button { onFinish(false) } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, height: 34)
-                        .background(Color(.tertiarySystemFill), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
+                CloseButton { onFinish(false) }
                 ProgressCapsule(value: Double(step + 1), total: Double(steps.count))
             }
             .padding(.horizontal, 16)
@@ -94,10 +99,12 @@ struct LessonFlowView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(Theme.page.ignoresSafeArea())
         // Stop pending reply / wrong-move timers so nothing fires after the lesson closes.
         .onDisappear { guidedControllers.forEach { $0.cancel() } }
         .onAppear {
+            // Pick up where a lesson was left. Replays start from the top.
+            if step == 0, let saved = store.state.lessonSteps[unit.id], steps.indices.contains(saved), steps[saved] != .done { step = saved }
             if guidedControllers.isEmpty {
                 guidedControllers = guidedPuzzles.map { PuzzleController(puzzle: $0, questions: unit.questions, guided: true) }
             }
@@ -115,6 +122,7 @@ struct LessonFlowView: View {
                 // These were just shown with their answers; practice should start with fresh ones.
                 store.markSeen(examples.prefix(unit.cards.count) + [workedPuzzle].compactMap { $0 })
             }
+            else { store.saveLessonStep(step + 1, for: unit) }
             withAnimation(.smooth(duration: 0.35)) { step += 1 }
         }
     }
@@ -131,7 +139,7 @@ struct LessonFlowView: View {
             if i < guidedControllers.count {
                 VStack(spacing: 0) {
                     Text("Your turn")
-                        .font(.caption.weight(.bold)).tracking(0.6)
+                        .font(.note(.subheadline))
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
@@ -163,11 +171,11 @@ struct ConceptCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(card.title)
-                .font(.system(.title2, design: .rounded).bold())
+                .font(.system(.title2, design: .serif).bold())
                 .padding(.top, 18)
             Text(card.body)
-                .font(.body)
-                .foregroundStyle(.primary.opacity(0.85))
+                .font(.note(.body))
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let example, let pos = example.startPosition, let m = Move(uci: example.moves[example.firstSolverPly]) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -209,13 +217,13 @@ struct WorkedExampleView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Worked example")
-                .font(.caption.weight(.bold)).tracking(0.6)
+                .font(.note(.subheadline))
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 14)
             if index < frames.count {
                 Text(frames[index].caption)
-                    .font(.title3.weight(.semibold))
+                    .font(.note(.title3))
                     .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(index)
@@ -229,7 +237,6 @@ struct WorkedExampleView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .frame(width: 80)
                     .disabled(index == 0)
-                    .opacity(index == 0 ? 0.4 : 1)
                 Button(index + 1 >= frames.count ? "Got it" : "Next") {
                     if index + 1 >= frames.count { onNext() } else { go(index + 1) }
                 }
@@ -302,12 +309,7 @@ struct LessonDoneView: View {
     var body: some View {
         VStack(spacing: 22) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 76))
-                .foregroundStyle(Theme.accent)
-                .scaleEffect(shown ? 1 : 0.4)
-                .opacity(shown ? 1 : 0)
-            Text("Lesson done").font(.system(.title, design: .rounded).bold())
+            Text("Lesson done").font(.system(.title, design: .serif).bold())
             HStack(spacing: 10) {
                 LevelDots(level: shown ? 1 : 0, size: 11)
                 Text("Introduced").font(.headline).foregroundStyle(.secondary)
@@ -317,7 +319,7 @@ struct LessonDoneView: View {
             Spacer()
             VStack(spacing: 10) {
                 Button("Start practice", action: onPractice).buttonStyle(PrimaryButtonStyle())
-                Button("Later", action: onLater).buttonStyle(SecondaryButtonStyle())
+                Button("Later", action: onLater).buttonStyle(QuietButtonStyle())
             }
         }
         .padding(16)

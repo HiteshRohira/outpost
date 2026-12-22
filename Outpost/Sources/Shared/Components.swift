@@ -8,13 +8,13 @@ struct ProgressCapsule: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color(.tertiarySystemFill))
+                Capsule().fill(Theme.track)
                 Capsule().fill(color)
                     .frame(width: max(8, geo.size.width * min(1, value / max(total, 1))))
                     .animation(.spring(duration: 0.45), value: value)
             }
         }
-        .frame(height: 8)
+        .frame(height: 4)
         .accessibilityElement()
         .accessibilityLabel("\(Int(value)) of \(Int(total))")
     }
@@ -25,28 +25,79 @@ struct Chip: View {
     var color: Color = Theme.accent
     var body: some View {
         Text(text)
-            .font(.caption.weight(.bold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(color.opacity(0.14), in: Capsule())
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(color.opacity(0.5), lineWidth: 1))
     }
 }
 
+/// The dot that says which color you play. Both stay visible on light and dark pages.
+struct SideDot: View {
+    let color: PieceColor
+    var size: CGFloat = 14
+    var body: some View {
+        Circle()
+            .fill(color == .white ? Color(white: 0.98) : Color(white: 0.09))
+            .overlay(Circle().strokeBorder(Theme.pencil, lineWidth: 1.2))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A round mark: filled when it went well, struck through when it didn't, half when you had help, empty when it's still to come.
+struct RoundMark: View {
+    enum Kind { case good, helped, slip, empty }
+    let kind: Kind
+    var size: CGFloat = 16
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(kind == .slip ? Theme.failure : kind == .empty ? Theme.rule : Theme.accent, lineWidth: 1.5)
+            switch kind {
+            case .good: Circle().fill(Theme.accent)
+            case .helped: Circle().trim(from: 0.25, to: 0.75).fill(Theme.accent)
+            case .slip:
+                Rectangle().fill(Theme.failure).frame(width: size * 1.15, height: 1.5).rotationEffect(.degrees(-45))
+            case .empty: EmptyView()
+            }
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+/// The round button that closes a full-screen page.
+struct CloseButton: View {
+    var symbol = "xmark"
+    var label = "Close"
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Theme.pencil)
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A question or a hint, written in the margin.
 struct CoachBubble: View {
     let text: String
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "questionmark.bubble.fill")
-                .font(.title3)
-                .foregroundStyle(Theme.hint)
+        HStack(alignment: .top, spacing: 12) {
+            Rectangle().fill(Theme.accent).frame(width: 2)
             Text(text)
-                .font(.callout.weight(.medium))
+                .font(.note(.body))
+                .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(12)
-        .background(Theme.hint.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -63,7 +114,7 @@ struct EmptyStateView: View {
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(Theme.accent)
                 .padding(.bottom, 4)
-            Text(title).font(.headline)
+            Text(title).font(.note(.title3, .semibold)).multilineTextAlignment(.center)
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -84,15 +135,12 @@ struct SectionHeader: View {
     let title: String
     var trailing: String?
     var body: some View {
-        HStack {
-            Text(title.uppercased())
-                .font(.caption.weight(.semibold))
-                .tracking(0.6)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            if let trailing { Text(trailing).font(.caption).foregroundStyle(.secondary) }
+            if let trailing { Text(trailing).font(.subheadline).foregroundStyle(Theme.pencil) }
         }
-        .padding(.horizontal, 4)
     }
 }
 
@@ -101,37 +149,16 @@ struct UnitIcon: View {
     let unit: Unit
     let state: UnitState
     var size: CGFloat = 52
-    var level = 0
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(fill)
-            if state == .next {
-                Circle().stroke(Theme.accent.opacity(0.35), lineWidth: 5).padding(-6)
-            }
-            Image(systemName: state == .locked ? "lock.fill" : unit.symbol)
-                .font(.system(size: size * 0.38, weight: .semibold))
-                .foregroundStyle(foreground)
+            Circle().fill(state == .next ? Theme.accent : Theme.page)
+            Circle().strokeBorder(state == .available ? Theme.rule : Theme.accent, lineWidth: 1.5)
+            Image(systemName: state == .done ? "checkmark" : unit.symbol)
+                .font(.system(size: size * 0.38, weight: .medium))
+                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.accent : Theme.pencil)
         }
         .frame(width: size, height: size)
-    }
-
-    private var fill: Color {
-        switch state {
-        case .locked: Color(.tertiarySystemFill)
-        case .next: Theme.accent
-        case .done: level >= 4 ? Theme.gold.opacity(0.9) : Theme.accent.opacity(0.85)
-        case .available: Theme.accentSoft
-        }
-    }
-
-    private var foreground: Color {
-        switch state {
-        case .locked: .secondary
-        case .available: Theme.accent
-        default: .white
-        }
     }
 }
 
@@ -149,22 +176,18 @@ struct TileRow<Content: View>: View {
 struct StatTile: View {
     let value: String
     let label: String
-    var symbol: String?
-    var tint: Color = Theme.accent
+    var tint: Color = Theme.ink
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).foregroundStyle(tint).font(.subheadline) }
-                Text(value).font(.title3.bold().monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-            }
-            Text(label).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.note(.title2, .semibold)).foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            Text(label).font(.caption).foregroundStyle(Theme.pencil)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -181,8 +204,7 @@ struct RowCard<Trailing: View>: View {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 40, height: 40)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
                 if let subtitle {

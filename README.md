@@ -10,12 +10,14 @@ A calm, focused iOS chess learning and tutoring app built with SwiftUI.
 - **Mastery & spaced review:** Five-level skill tracking per concept, interleaved unlabeled reviews, weak-spot recovery, and spaced repetition for missed tactics.
 - **On-device game review:** Import games from chess.com (via username, share sheet, or PGN) and analyze them locally with Stockfish to turn mistakes into personal puzzles.
 - **Analysis strength settings:** Four depth levels with an on-device speed test, honest "catches / may miss" notes, and time estimates for your phone.
-- **Coach insights:** Opening detection, opening / middlegame / endgame accuracy across your analyzed games, recurring blind spots, and opening practice from your own games.
-- **Learn an opening:** Pick one opening with White and one with Black from 18 broad ones (Italian, Ruy Lopez, London, Queen's Gambit, French, Sicilian, King's Indian and more), switch whenever you like, and play them against a partner whose replies come from real Lichess games at your rating: common ones, strong ones, and the mistakes people really make. Each game is reviewed for where you left the plan or let a mistake go, and those positions become puzzles. You move up once you reach good positions reliably.
-- **Today:** One short plan a day on the Learn tab: review, learn, play.
-- **Games become practice:** New chess.com games are analyzed on the phone and their biggest mistakes join your Daily mix. You can turn this off in You.
-- **Sparring:** Play full games against [Maia-2](https://github.com/CSSLab/maia2), a neural network trained to play like humans at a chosen rating, running on-device with Core ML. Finished games go straight to Stockfish review.
-- **Board & piece customization:** Seven built-in board themes, ten original piece sets, and support for importing custom `.chesspack` files.
+- **Your numbers:** Opening detection, opening / middlegame / endgame accuracy across your analyzed games, recurring blind spots, and opening practice from your own games.
+- **Learn an opening by playing it:** Pick one opening with White and one with Black from 18 broad ones (Italian, Ruy Lopez, London, Queen's Gambit, French, Sicilian, King's Indian and more). Walk through its moves once, then play short rounds of twelve moves against a partner whose replies come from real Lichess games at your rating: common ones, strong ones, and the mistakes people really make. Each round ends with a verdict and the one or two moves to fix. You can also pick a single reply and practice against that. A hint or a take-back makes a round count half, and you move up once you come out well reliably.
+- **Today:** One thing to do now, shown on a real board, and the rest of the day under it.
+- **Library:** Your openings, every mistake from your own games, a free game, and all the lessons.
+- **Reviews ask first:** Opening a game shows you the positions you got wrong and lets you find the better move before you see the report.
+- **Games become practice:** New chess.com games are read on the phone and their biggest mistakes join your Daily mix. You can turn this off in You.
+- **Free game:** Play full games against [Maia-2](https://github.com/CSSLab/maia2), a neural network trained to play like humans at a chosen rating, running on-device with Core ML.
+- **Board & piece customization:** Eight built-in board themes, ten original piece sets, and support for importing custom `.chesspack` files.
 
 ## Building
 

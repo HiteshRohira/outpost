@@ -239,6 +239,10 @@ struct AppState: Codable {
     var activeCourse: String?
     /// The opening you chose to learn with each color (`PieceColor.rawValue` → course id).
     var openings: [String: String] = [:]
+    /// Unit id → the step to pick an unfinished lesson up from.
+    var lessonSteps: [String: Int] = [:]
+    /// Games whose mistakes the review has already asked about, so it opens on the report next time.
+    var askedGames: Set<String> = []
 
     init() {}
 
@@ -273,6 +277,8 @@ struct AppState: Codable {
         courses = v(.courses, base.courses)
         activeCourse = v(.activeCourse, base.activeCourse)
         openings = v(.openings, base.openings)
+        lessonSteps = v(.lessonSteps, base.lessonSteps)
+        askedGames = v(.askedGames, base.askedGames)
         // Before you could choose, playing an opening was choosing it.
         if !c.contains(.openings) {
             for (id, _) in courses.sorted(by: { ($0.key == activeCourse ? 1 : 0, $0.value.gamesPlayed) < ($1.key == activeCourse ? 1 : 0, $1.value.gamesPlayed) }) {
@@ -294,7 +300,7 @@ enum PuzzleContext: Hashable {
 
     var themeHidden: Bool {
         switch self {
-        case .mixed, .check, .review: true
+        case .mixed, .check, .review, .personal: true
         default: false
         }
     }

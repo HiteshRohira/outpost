@@ -3,7 +3,9 @@ import SwiftUI
 /// Settings → Analysis: on-device speed benchmark and selectable engine depth levels.
 struct AnalysisSettingsView: View {
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @State private var benchmarking = false
+    @State private var waiting = false
     @State private var benchFailed = false
     @State private var benchTask: Task<Void, Never>?
 
@@ -12,31 +14,35 @@ struct AnalysisSettingsView: View {
 
     var body: some View {
         List {
-            Section {
-                speedCard
-                    .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
-            } header: {
-                Text("This iPhone")
-            }
-
-            Section {
-                ForEach(AnalysisLevel.allCases) { level in
-                    Button { select(level) } label: {
-                        AnalysisLevelRow(
-                            level: level,
-                            selected: level == selected,
-                            benchmarkMs: benchmarkMs
-                        )
-                    }
-                    .buttonStyle(.plain)
+            Group {
+                Section {
+                    speedCard
+                        .listRowInsets(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
+                } header: {
+                    Text("This iPhone")
                 }
-            } header: {
-                Text("Analysis strength")
-            } footer: {
-                Text("Estimated times are for a typical 40-move game on this device. Changing strength applies to new reviews; you can re-analyze any game from its review screen.")
+
+                Section {
+                    ForEach(AnalysisLevel.allCases) { level in
+                        Button { select(level) } label: {
+                            AnalysisLevelRow(
+                                level: level,
+                                selected: level == selected,
+                                benchmarkMs: benchmarkMs
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("Analysis strength")
+                } footer: {
+                    Text("Estimated times are for a typical 40-move game on this device. Changing strength applies to new reviews; you can re-analyze any game from its review screen.")
+                }
             }
+            .listRowBackground(Theme.sheet)
         }
         .listStyle(.insetGrouped)
+        .paperList()
         .navigationTitle("Analysis")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -67,7 +73,7 @@ struct AnalysisSettingsView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(benchmarking ? "Testing speed..." : speedHeadline)
+                    Text(benchmarking ? (waiting ? "Waiting for your games" : "Testing speed…") : speedHeadline)
                         .font(.subheadline.weight(.semibold))
                     if !benchmarking, let ms = benchmarkMs {
                         Chip(text: DeviceSpeedTier(benchmarkMsPerMove: ms).rawValue, color: tierTint)
@@ -86,10 +92,7 @@ struct AnalysisSettingsView: View {
                     Haptics.tap()
                     runBenchmark()
                 }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .tint(Theme.accent)
+                .buttonStyle(SmallButtonStyle())
             }
         }
     }
@@ -99,7 +102,7 @@ struct AnalysisSettingsView: View {
         switch DeviceSpeedTier(benchmarkMsPerMove: ms) {
         case .veryFast: return Theme.success
         case .fast: return Theme.accent
-        case .standard: return Theme.hint
+        case .standard: return Theme.accent
         case .steady: return Theme.warning
         }
     }
@@ -117,7 +120,7 @@ struct AnalysisSettingsView: View {
 
     private var speedSubtitle: String {
         if benchmarking {
-            return "Running Stockfish at Depth 12 on sample positions."
+            return waiting ? "The test starts once your games have been read." : "Running Stockfish at depth 12 on sample positions."
         }
         if let ms = benchmarkMs {
             return "~\(Int(ms.rounded())) ms per move at Depth 12"
@@ -138,6 +141,13 @@ struct AnalysisSettingsView: View {
         benchmarking = true
         benchFailed = false
         benchTask = Task {
+            // A game being read at the same time would make this phone look slow.
+            while games.isEngineBusy, !Task.isCancelled {
+                waiting = true
+                try? await Task.sleep(for: .seconds(1))
+            }
+            waiting = false
+            guard !Task.isCancelled else { return }
             let ms = await StockfishService.shared.benchmark()
             guard !Task.isCancelled else { return }
             benchmarking = false

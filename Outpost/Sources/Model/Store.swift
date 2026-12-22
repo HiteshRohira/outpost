@@ -2,7 +2,8 @@ import Foundation
 import Combine
 import SwiftUI
 
-enum UnitState { case locked, available, next, done }
+/// Every unit can be opened any time. The path only suggests an order.
+enum UnitState { case available, next, done }
 
 struct MixItem: Identifiable, Hashable {
     var id: String = UUID().uuidString
@@ -208,9 +209,15 @@ final class Store: ObservableObject {
     }
 
     func unitState(_ unit: Unit) -> UnitState {
-        if !isUnlocked(unit) { return .locked }
         if unit.id == nextUnit?.id { return .next }
         return progress(unit).level >= 3 ? .done : .available
+    }
+
+    /// A unit below the level you started at that you've never opened. It stays open, but isn't part of your path.
+    func isSkipped(_ unit: Unit) -> Bool {
+        guard let i = Curriculum.index(of: unit.id), i < Self.startIndex(experience: state.experience) else { return false }
+        let up = progress(unit)
+        return unitState(unit) == .available && up.level == 0 && !up.lessonDone && up.attempts == 0
     }
 
     var weakUnits: [Unit] { Curriculum.units.filter { progress($0).weakSpot } }
@@ -227,9 +234,16 @@ final class Store: ObservableObject {
         }
         // A lesson can be opened early, from a game review or a failed test-out. Once learned, it's part of your path.
         state.unlocked.insert(unit.id)
+        saveLessonStep(nil, for: unit)
         if unit.isRulesUnit { unlockAfter(unit) }
         logActivity()
         markPlan(.learn)
+    }
+
+    /// Keeps the place in a lesson that was left halfway. Nil forgets it.
+    func saveLessonStep(_ step: Int?, for unit: Unit) {
+        guard state.lessonSteps[unit.id] != step else { return }
+        state.lessonSteps[unit.id] = step
     }
 
     private func unlockAfter(_ unit: Unit) {

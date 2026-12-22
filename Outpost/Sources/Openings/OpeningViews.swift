@@ -1,69 +1,109 @@
 import SwiftUI
 
+/// A round or game to put on screen.
+struct SparringLaunch: Identifiable {
+    let id = UUID()
+    let config: SparringGameConfig
+    var rehearse = false
+}
+
+extension Store {
+    private func startBand(chessCom: Int?) -> Int {
+        SparringLevel.band(for: chessCom.map(SparringLevel.lichess(fromChessCom:)) ?? [1000, 1000, 1200, 1500][min(3, max(0, state.experience))])
+    }
+
+    func courseProgress(_ course: OpeningCourse, chessCom: Int?) -> CourseProgress {
+        state.courses[course.id] ?? CourseProgress(band: startBand(chessCom: chessCom))
+    }
+
+    /// Playing an opening is choosing it. Before your very first round with it you walk through the moves once.
+    func startRound(_ course: OpeningCourse, chessCom: Int?, against reply: Move? = nil) -> SparringLaunch {
+        SparringSave.shared.clear()
+        startCourse(course, band: startBand(chessCom: chessCom))
+        let progress = courseProgress(course, chessCom: chessCom)
+        return SparringLaunch(config: SparringGameConfig(course: course, progress: progress,
+                                                         userElo: chessCom.map(SparringLevel.lichess(fromChessCom:)), reply: reply),
+                              rehearse: progress.gamesPlayed == 0)
+    }
+}
+
 // MARK: - Openings sheet
 
-/// Pick an opening to learn, or go straight to one.
+/// The list of openings for one color, or one opening's page. The list goes away once you've played one.
 struct OpeningsView: View {
-    let openAt: String?
-    let chessComRating: Int?
-    var onReview: (ChessGame) -> Void
+    let side: PieceColor
+    /// The opening shown on its own.
+    @State private var only: String?
+    @State private var path: [String] = []
 
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var games: GamesStore
     @Environment(\.dismiss) private var dismiss
-    @State private var path: [String] = []
-    @State private var opened = false
+
+    init(side: PieceColor, openAt: String? = nil) {
+        self.side = side
+        _only = State(initialValue: openAt)
+    }
 
     var body: some View {
-        let list = games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces))
-        let suggested = [PieceColor.white, .black].filter { store.chosenOpening($0) == nil }.map { CourseSuggestion.make(for: $0, from: list) }
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text("Pick one opening with White and one with Black. Play it against real replies, fix what went wrong, then face a stronger partner. You can switch any time and keep your level.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                    ForEach(OpeningCourse.groups, id: \.title) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            // Not a SectionHeader: capitals would turn e4 into E4.
-                            Text(group.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 4)
-                                .accessibilityAddTraits(.isHeader)
-                            VStack(spacing: 0) {
-                                ForEach(group.courses) { c in
-                                    if c != group.courses.first { Divider().padding(.leading, 66) }
-                                    NavigationLink(value: c.id) {
-                                        OpeningRow(course: c, isChosen: store.chosenOpening(c.side) == c, progress: store.state.courses[c.id],
-                                                   suggestion: suggested.first { $0.course == c })
-                                    }
-                                    .buttonStyle(PressableStyle())
+            Group {
+                if let c = OpeningCourse.course(only) {
+                    CourseView(course: c, onSwitch: { withAnimation(.smooth(duration: 0.25)) { only = nil } })
+                } else {
+                    picker
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+
+    private var picker: some View {
+        let suggested = CourseSuggestion.make(for: side, from: games.visibleGames(username: store.state.settings.username.trimmingCharacters(in: .whitespaces)))
+        let chosen = store.chosenOpening(side)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text(chosen == nil ? "Pick one and play short rounds with it. You can switch any time."
+                     : "Switching keeps your level in the \(chosen!.name).")
+                    .font(.note(.body)).foregroundStyle(Theme.pencil)
+                let groups = OpeningCourse.groups.filter { $0.courses.first?.side == side }
+                ForEach(groups, id: \.title) { group in
+                    VStack(alignment: .leading, spacing: 8) {
+                        if groups.count > 1 { SectionHeader(title: group.title) }
+                        VStack(spacing: 0) {
+                            ForEach(group.courses) { c in
+                                NavigationLink(value: c.id) {
+                                    OpeningRow(course: c, isChosen: chosen == c, progress: store.state.courses[c.id],
+                                               suggestion: chosen == nil && suggested.course == c ? suggested : nil)
                                 }
+                                .buttonStyle(PressableStyle())
                             }
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
                         }
                     }
                 }
-                .padding(16)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Openings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .navigationDestination(for: String.self) { id in
-                if let c = OpeningCourse.course(id) {
-                    CourseView(course: c, chessComRating: chessComRating, onReview: onReview)
-                        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } } }
-                }
-            }
+            .padding(16)
         }
-        .onAppear {
-            guard !opened else { return }
-            opened = true
-            if let openAt { path = [openAt] }
+        .paper()
+        .navigationTitle("With \(side.name)")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: String.self) { id in
+            if let c = OpeningCourse.course(id) { CourseView(course: c, onChosen: { settle(on: id) }) }
+        }
+    }
+
+    /// Choosing is done, so the list goes away. Swapped in place, without a page sliding over the same page.
+    private func settle(on id: String) {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            only = id
+            path = []
         }
     }
 }
 
-/// One choice in the list: what it's called, the moves that make it, and whether it's yours.
+/// One choice in the list: the position it leads to, what it's called, the moves that make it, and whether it's yours.
 private struct OpeningRow: View {
     let course: OpeningCourse
     let isChosen: Bool
@@ -71,29 +111,19 @@ private struct OpeningRow: View {
     let suggestion: CourseSuggestion?
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: course.symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 36, height: 36)
-                .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(course.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(course.firstMoves).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                if let note {
-                    Text(note).font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
-                }
+        HStack(alignment: .top, spacing: 14) {
+            MiniBoard(position: course.keyPosition, orientation: course.side).frame(width: 72, height: 72).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(course.name).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+                Text(course.firstMoves).font(.move(.footnote)).foregroundStyle(Theme.pencil)
+                Text(note ?? course.tagline).font(.subheadline).foregroundStyle(note == nil ? Theme.pencil : Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 8)
-            if isChosen {
-                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(Theme.accent)
-            } else {
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
+            Spacer(minLength: 0)
+            if isChosen { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.accent) }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 11)
+        .card()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -101,7 +131,7 @@ private struct OpeningRow: View {
 
     private var note: String? {
         if let p = progress, p.gamesPlayed > 0 || p.level > 1 {
-            return "Level \(p.level) · \(p.gamesPlayed) game\(p.gamesPlayed == 1 ? "" : "s")"
+            return "Level \(p.level), \(p.gamesPlayed) round\(p.gamesPlayed == 1 ? "" : "s") played"
         }
         return suggestion.map { "Suggested. \($0.reason)" }
     }
@@ -109,243 +139,288 @@ private struct OpeningRow: View {
 
 // MARK: - One opening
 
+/// One opening on a board: the position it leads to, what people answer there, and a button to play it.
 struct CourseView: View {
     let course: OpeningCourse
-    let chessComRating: Int?
-    var onReview: (ChessGame) -> Void
+    /// Called after the first round, once this has become your opening.
+    var onChosen: () -> Void = {}
+    /// Goes to the list to pick another. Not offered when the list is already behind this page.
+    var onSwitch: (() -> Void)?
 
     @EnvironmentObject private var store: Store
-    @State private var game: SparringGameConfig?
-    @State private var confirmReplace = false
+    @EnvironmentObject private var games: GamesStore
     @ObservedObject private var saved = SparringSave.shared
+    @StateObject private var board = BoardModel()
+    @State private var ply = 0
+    /// The answer you picked to practice against.
+    @State private var reply: Move?
+    @State private var launch: SparringLaunch?
+    @State private var reviewing: ReviewTarget?
+    @State private var rehearsing = false
+    @State private var confirmReplace = false
+    @State private var newBand: Int?
 
-    private var lichessRating: Int? { chessComRating.map(SparringLevel.lichess(fromChessCom:)) }
-    private var startBand: Int {
-        SparringLevel.band(for: lichessRating ?? [1000, 1000, 1200, 1500][min(3, max(0, store.state.experience))])
-    }
-    private var progress: CourseProgress { store.state.courses[course.id] ?? CourseProgress(band: startBand) }
+    private struct ReviewTarget: Identifiable { let id: String }
+
+    private var chessCom: Int? { games.chessComRating(username: store.state.settings.username) }
+    private var progress: CourseProgress { store.courseProgress(course, chessCom: chessCom) }
     private var unfinished: SavedSparringGame? { saved.current.flatMap { $0.course == course.id ? $0 : nil } }
+    private var isChosen: Bool { store.chosenOpening(course.side) == course }
+    private var key: Int { course.firstMoveCount }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(course.tagline).foregroundStyle(.secondary)
-                LineBoard(course: course)
+                Text(course.tagline).font(.note(.body)).foregroundStyle(Theme.pencil)
+                boardBlock
+                replies
+                if progress.gamesPlayed > 0 { MarksRow(progress: progress).card() }
                 IdeasCard(course: course)
-                levelCard
-                RepliesCard(course: course, rating: SparringLevel.elo(progress.band))
+                pastRounds
             }
             .padding(16)
         }
-        .background(Color(.systemGroupedBackground))
+        .paper()
         .navigationTitle(course.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
         .safeAreaInset(edge: .bottom) { playButton }
-        .fullScreenCover(item: $game) { SparringGameView(config: $0, onReview: onReview) }
-    }
-
-    private var isChosen: Bool { store.chosenOpening(course.side) == course }
-
-    private var playButton: some View {
-        VStack(spacing: 8) {
-            if !isChosen {
-                if let other = store.chosenOpening(course.side) {
-                    Text("Replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(.secondary)
-                }
-                Button("Make it my \(course.side.name) opening") {
-                    Haptics.tap()
-                    withAnimation(.smooth(duration: 0.25)) { store.chooseOpening(course) }
-                }
-            } else if let unfinished {
-                Button("Resume your game") { game = SparringGameConfig(resuming: unfinished) }
-            } else {
-                Button("Play level \(progress.level)") {
-                    if saved.current == nil { start() } else { confirmReplace = true }
-                }
-                .confirmationDialog("Start this game? Your other unfinished game will be deleted.",
-                                    isPresented: $confirmReplace, titleVisibility: .visible) {
-                    Button("Delete it and start", role: .destructive, action: start)
-                }
-            }
+        .onAppear(perform: setUp)
+        .fullScreenCover(item: $launch, onDismiss: { if isChosen { onChosen() } }) { SparringGameView(config: $0.config, rehearse: $0.rehearse) }
+        .fullScreenCover(item: $reviewing) { ReviewCover(gameId: $0.id) }
+        .fullScreenCover(isPresented: $rehearsing) {
+            RehearsalView(course: course, doneTitle: "Done", canClose: true) { rehearsing = false }
         }
-        .buttonStyle(PrimaryButtonStyle())
-        .disabled(isChosen && !MaiaEngine.isBundled)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .confirmationDialog("Change your partner's strength? Your \(progress.recent.count) mark\(progress.recent.count == 1 ? "" : "s") at this level start\(progress.recent.count == 1 ? "s" : "") over\(unfinished == nil ? "" : ", and your unfinished round won't count").",
+                            isPresented: Binding(get: { newBand != nil }, set: { if !$0 { newBand = nil } }), titleVisibility: .visible, presenting: newBand) { band in
+            Button("Change to \(SparringLevel.label(band))") { setPartner(band) }
+        }
     }
 
-    private func start() {
-        SparringSave.shared.clear()
-        store.startCourse(course, band: startBand)
-        game = SparringGameConfig(course: course, progress: progress, userElo: lichessRating)
-    }
-
-    private var levelCard: some View {
-        let p = progress
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Level \(p.level)").font(.headline)
-                Spacer()
-                HStack(spacing: 6) {
-                    ForEach(0..<CourseProgress.window, id: \.self) { i in
-                        let g = i < p.recent.count ? p.recent[i] : nil
-                        Image(systemName: g == nil ? "circle" : g!.goodOpening ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(g == nil ? Color.secondary.opacity(0.4) : g!.goodOpening ? Theme.success : Theme.warning)
+    private var menu: some View {
+        Menu {
+            Button("Rehearse the moves", systemImage: "arrow.clockwise") { rehearsing = true }
+            Menu("Partner: \(SparringLevel.label(progress.band))", systemImage: "person") {
+                ForEach(SparringLevel.bands, id: \.self) { band in
+                    Button {
+                        guard band != progress.band else { return }
+                        if progress.recent.isEmpty, unfinished == nil { setPartner(band) } else { newBand = band }
+                    } label: {
+                        if band == progress.band { Label(SparringLevel.label(band), systemImage: "checkmark") } else { Text(SparringLevel.label(band)) }
                     }
                 }
-                .accessibilityElement()
-                .accessibilityLabel("\(p.goodCount) good openings in your last \(p.recent.count) games")
             }
-            Text("To move up: come out of the opening in good shape in \(CourseProgress.goodNeeded) of your last \(CourseProgress.window) games, and score at least half the points.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Stepper {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Partner \(SparringLevel.label(p.band))").font(.subheadline.weight(.semibold))
-                    Text("Lichess scale. Goes up with each level.").font(.caption).foregroundStyle(.secondary)
-                }
-            } onIncrement: { shift(1) } onDecrement: { shift(-1) }
-        }
-        .card()
+            if let onSwitch { Button("Switch opening", systemImage: "arrow.left.arrow.right", action: onSwitch) }
+        } label: { Image(systemName: "ellipsis") }
+            .accessibilityLabel("More")
     }
 
-    private func shift(_ by: Int) {
+    private func setPartner(_ band: Int) {
         var p = progress
-        guard let i = SparringLevel.bands.firstIndex(of: p.band), SparringLevel.bands.indices.contains(i + by) else { return }
-        p.band = SparringLevel.bands[i + by]
+        p.band = band
         // Results against a different partner don't say much about this one.
         p.recent = []
         store.state.courses[course.id] = p
         Haptics.tap()
     }
-}
 
-/// Steps through the opening's typical line on a board.
-private struct LineBoard: View {
-    let course: OpeningCourse
-    @EnvironmentObject private var store: Store
-    @StateObject private var board = BoardModel()
-    @State private var ply = 0
-    @State private var moves: [Move] = []
+    // MARK: The board
 
-    var body: some View {
-        VStack(spacing: 10) {
+    private func setUp() {
+        guard board.arrows.isEmpty, reply == nil else { return }
+        board.interactive = false
+        board.orientation = course.side
+        board.showCheck = false
+        go(to: key)
+    }
+
+    private func go(to target: Int) {
+        let line = course.mainLineMoves
+        ply = max(0, min(line.count, target))
+        reply = nil
+        withAnimation(.smooth(duration: 0.2)) {
+            board.setPosition(line.prefix(ply).reduce(.start) { $0.applying($1) }, lastMove: ply > 0 ? line[ply - 1] : nil)
+        }
+        board.arrows = ply == key ? answers.map { item in
+            BoardArrow(from: item.reply.move.from, to: item.reply.move.to, color: isMistake(item.reply) ? Theme.slip : Theme.hint,
+                       strength: min(1, 0.45 + item.share))
+        } : []
+    }
+
+    private func pick(_ m: Move) {
+        Haptics.tap()
+        guard reply != m else { return go(to: key) }
+        reply = m
+        ply = key
+        let after = course.keyPosition.applying(m)
+        withAnimation(.smooth(duration: 0.2)) { board.setPosition(after, lastMove: m) }
+        board.arrows = course.recommendedMove(in: after).map { [BoardArrow(from: $0.from, to: $0.to)] } ?? []
+    }
+
+    private var boardBlock: some View {
+        VStack(spacing: 2) {
             BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
             HStack {
-                step("chevron.left", "Previous move", enabled: ply > 0) { board.undo(); ply -= 1 }
-                Text(caption).font(.headline.monospacedDigit()).frame(maxWidth: .infinity)
-                step("chevron.right", "Next move", enabled: ply < moves.count) { board.play(moves[ply]); ply += 1 }
+                step("chevron.left", "Previous move", enabled: ply > 0) { go(to: ply - 1) }
+                Text(caption).font(.move(.subheadline)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                step("chevron.right", "Next move", enabled: ply < course.mainLine.count) { go(to: ply + 1) }
             }
-        }
-        .onAppear {
-            guard moves.isEmpty else { return }
-            board.interactive = false
-            board.orientation = course.side
-            moves = course.mainLineMoves
         }
     }
 
     private var caption: String {
-        guard ply > 0 else { return "A typical game" }
+        if let reply {
+            let after = course.keyPosition.applying(reply)
+            let answer = course.recommendedMove(in: after).map { ", then \(after.san($0))" } ?? ""
+            return course.keyPosition.numbered(reply) + answer
+        }
+        guard ply > 0 else { return "Start" }
         let n = (ply - 1) / 2 + 1
         return "\(n)\(ply % 2 == 1 ? "." : "…") \(course.mainLine[ply - 1])"
     }
 
     private func step(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.body.weight(.semibold)).frame(width: 60, height: 40).contentShape(Rectangle())
+            Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 60, height: 40).contentShape(Rectangle())
         }
-        .foregroundStyle(enabled ? Theme.accent : Color.secondary.opacity(0.4))
+        .foregroundStyle(enabled ? Theme.accent : Theme.rule)
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
-}
 
-extension OpeningCourse {
-    var mainLineMoves: [Move] {
-        var p = Position.start
-        var out: [Move] = []
-        for san in mainLine {
-            guard let m = p.move(fromSAN: san) else { break }
-            out.append(m)
-            p = p.applying(m)
+    // MARK: Replies
+
+    private var answers: [(reply: OpeningData.Reply, share: Double)] {
+        Array(OpeningData.shared?.entry(for: course.keyPosition)?.popularity(at: SparringLevel.elo(progress.band))?.prefix(4) ?? [])
+    }
+
+    private func isMistake(_ r: OpeningData.Reply) -> Bool { r.drop >= OpeningPartner.mistakeDrop }
+
+    @ViewBuilder private var replies: some View {
+        let list = answers
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                SectionHeader(title: "What \(course.side.opposite.name) plays here")
+                Text("Tap one to practice against it.").font(.subheadline).foregroundStyle(Theme.pencil)
+                ForEach(list, id: \.reply) { item in
+                    Button { pick(item.reply.move) } label: {
+                        HStack(spacing: 12) {
+                            RoundMark(kind: reply == item.reply.move ? .good : .empty, size: 14)
+                            Text(course.keyPosition.numbered(item.reply.move)).font(.move(.body))
+                                .foregroundStyle(isMistake(item.reply) ? Theme.failure : Theme.ink)
+                            Spacer()
+                            if isMistake(item.reply) { Text("a mistake").font(.note(.subheadline)).foregroundStyle(Theme.failure) }
+                            Text("\(Int((item.share * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.pencil)
+                                .frame(minWidth: 40, alignment: .trailing)
+                        }
+                        .padding(.vertical, 9)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .bottom) { RuleLine() }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(reply == item.reply.move ? [.isButton, .isSelected] : .isButton)
+                }
+            }
         }
-        return out
     }
 
-    /// The first position that is clearly this opening with the partner to move.
-    var keyPosition: Position {
-        var p = Position.start
-        for m in mainLineMoves {
-            if p.turn == side.opposite, defining.isSubset(of: Set(mainLineMoves.prefix(p.plyFromStart).map(\.uci))) { break }
-            p = p.applying(m)
+    // MARK: Past rounds
+
+    @ViewBuilder private var pastRounds: some View {
+        let list = Array(games.rounds(of: course.id).prefix(8))
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                SectionHeader(title: "Your rounds")
+                ForEach(list) { g in
+                    Button { reviewing = ReviewTarget(id: g.id) } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(GameHeadline.sentence(g)).font(.note(.body)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Text(g.endTime.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(Theme.pencil)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .overlay(alignment: .bottom) { RuleLine() }
+                }
+            }
         }
-        return p
+    }
+
+    // MARK: Play
+
+    private var playButton: some View {
+        VStack(spacing: 8) {
+            if !isChosen, let other = store.chosenOpening(course.side) {
+                Text("This replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(Theme.pencil)
+            }
+            if let unfinished, reply == nil {
+                Button("Resume your round") { launch = SparringGameConfig(resuming: unfinished).map { SparringLaunch(config: $0) } }
+            } else {
+                Button(reply.map { "Play against \(course.keyPosition.numbered($0))" } ?? "Play a round") {
+                    if saved.current == nil { start() } else { confirmReplace = true }
+                }
+                .confirmationDialog("Start this round? Your unfinished one will be deleted.", isPresented: $confirmReplace, titleVisibility: .visible) {
+                    Button("Delete it and start", role: .destructive, action: start)
+                }
+            }
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(!MaiaEngine.isBundled)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Theme.page.ignoresSafeArea())
+        .overlay(alignment: .top) { RuleLine() }
+    }
+
+    private func start() {
+        Haptics.tap()
+        launch = store.startRound(course, chessCom: chessCom, against: reply)
     }
 }
 
-extension OpeningCourse {
-    /// The moves that make this opening, such as "1. e4 e5 2. Nf3 Nc6 3. Bc4".
-    var firstMoves: String {
-        mainLine.prefix(keyPosition.plyFromStart).enumerated().map { $0.offset % 2 == 0 ? "\($0.offset / 2 + 1). \($0.element)" : $0.element }
-            .joined(separator: " ")
-    }
+extension Position {
+    /// A move with its number, such as "2…c5".
+    func numbered(_ m: Move) -> String { "\(fullmoveNumber)\(turn == .white ? "." : "…")\(turn == .white ? " " : "")\(san(m))" }
 }
 
-private extension Position {
-    var plyFromStart: Int { (fullmoveNumber - 1) * 2 + (turn == .black ? 1 : 0) }
+/// The last five rounds as marks, and what's still needed.
+struct MarksRow: View {
+    let progress: CourseProgress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ForEach(0..<CourseProgress.window, id: \.self) { i in
+                    RoundMark(kind: i < progress.recent.count ? kind(progress.recent[i]) : .empty)
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel("\(progress.recent.filter(\.goodOpening).count) good rounds of your last \(progress.recent.count)")
+            Text(progress.standing).font(.subheadline).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func kind(_ g: CourseGame) -> RoundMark.Kind { !g.goodOpening ? .slip : g.helped == true ? .helped : .good }
 }
 
 private struct IdeasCard: View {
     let course: OpeningCourse
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("The plan").font(.headline)
+            SectionHeader(title: "The plan")
             ForEach(Array(course.ideas.enumerated()), id: \.offset) { i, idea in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(i + 1)").font(.subheadline.bold().monospacedDigit()).foregroundStyle(Theme.accent)
-                    Text(idea).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text("\(i + 1)").font(.note(.body, .semibold)).foregroundStyle(Theme.accent)
+                    Text(idea).font(.note(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
-    }
-}
-
-/// What people at the partner's rating really answer, and how good it is.
-private struct RepliesCard: View {
-    let course: OpeningCourse
-    let rating: Int
-
-    var body: some View {
-        let position = course.keyPosition
-        if let top = OpeningData.shared?.entry(for: position)?.popularity(at: rating)?.prefix(5), !top.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("What you'll meet").font(.headline)
-                ForEach(top, id: \.reply) { item in
-                    HStack {
-                        Text(position.san(item.reply.move)).font(.subheadline.weight(.bold).monospaced())
-                            .frame(minWidth: 52, alignment: .leading)
-                        Text("\(Int((item.share * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                        Spacer()
-                        let v = verdict(item.reply.drop)
-                        Chip(text: v.0, color: v.1)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                Text("From Lichess games at this level, graded by Stockfish.").font(.caption).foregroundStyle(.secondary)
-            }
-            .card()
-        }
-    }
-
-    private func verdict(_ drop: Double) -> (String, Color) {
-        if drop <= OpeningPartner.strongDrop { return ("Strong", Theme.success) }
-        if drop < OpeningPartner.mistakeDrop { return ("Playable", .secondary) }
-        return ("Mistake", Theme.failure)
     }
 }
 
@@ -355,143 +430,254 @@ struct CourseIdeasSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                IdeasCard(course: course).padding(16)
-            }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle(course.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            ScrollView { IdeasCard(course: course).padding(16) }
+                .paper()
+                .navigationTitle(course.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .presentationDetents([.medium])
     }
 }
 
-// MARK: - After a game
+// MARK: - Rehearsal
 
-struct OpeningDebriefCard: View {
+/// Walks through the opening's own moves once: an arrow shows each, you play it, the other side answers.
+struct RehearsalView: View {
+    let course: OpeningCourse
+    let doneTitle: String
+    var canClose = false
+    var onDone: () -> Void
+
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var board = BoardModel()
+    @State private var ply = 0
+    @State private var arrows = true
+    @State private var finished = false
+    @State private var work: Task<Void, Never>?
+
+    /// Up to six of your own moves.
+    private var line: [Move] { Array(course.mainLineMoves.prefix(course.side == .white ? 11 : 12)) }
+    private var mine: Int { course.side == .white ? 0 : 1 }
+    private var step: Int { (ply - mine + 1) / 2 }
+    private var steps: Int { (line.count - mine + 1) / 2 }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                CloseButton { work?.cancel(); dismiss() }
+                Spacer()
+                Text(course.name).font(.note(.headline, .semibold))
+                Spacer()
+                Button("Skip") { work?.cancel(); onDone() }.font(.subheadline).opacity(canClose ? 0 : 1).disabled(canClose)
+                    .frame(minWidth: 36)
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+            ProgressCapsule(value: Double(finished ? steps : step), total: Double(steps)).padding(.horizontal, 16).padding(.vertical, 12)
+            BoardView(model: board, showCoordinates: store.state.settings.showCoordinates)
+                .padding(.trailing, 8).padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
+                .layoutPriority(1)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(headline).font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+                Text(note).font(.note(.body)).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if finished {
+                    Button(doneTitle, action: onDone).buttonStyle(PrimaryButtonStyle())
+                    Button(arrows ? "Again, without the arrows" : "Again") { arrows = false; begin() }.buttonStyle(QuietButtonStyle())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .animation(.smooth(duration: 0.25), value: finished)
+        }
+        .paper()
+        .onAppear { if ply == 0, !finished { begin() } }
+        .onDisappear { work?.cancel() }
+    }
+
+    private var headline: String {
+        if finished { return "That's the \(course.name)." }
+        return arrows ? "Play the arrow." : "What comes next?"
+    }
+
+    private var note: String {
+        if finished { return "Real partners won't always follow along. When they don't, keep to the plan." }
+        return course.ideas[min(course.ideas.count - 1, step * course.ideas.count / max(1, steps))]
+    }
+
+    private func begin() {
+        work?.cancel()
+        finished = false
+        ply = 0
+        board.orientation = course.side
+        board.userColor = course.side
+        board.setPosition(.start)
+        board.onUserMove = { played($0) }
+        advance()
+    }
+
+    private func played(_ m: Move) {
+        board.arrows = []
+        guard m == line[ply] else {
+            board.interactive = false
+            work = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                board.shake()
+                Haptics.failure()
+                try? await Task.sleep(for: .milliseconds(180))
+                guard !Task.isCancelled else { return }
+                board.undo()
+                // One wrong try and the arrow is back.
+                point()
+            }
+            return
+        }
+        ply += 1
+        advance()
+    }
+
+    private func point() {
+        board.interactive = true
+        board.arrows = [BoardArrow(from: line[ply].from, to: line[ply].to)]
+    }
+
+    private func advance() {
+        board.interactive = false
+        guard ply < line.count else {
+            Haptics.success()
+            finished = true
+            return
+        }
+        if ply % 2 == mine {
+            board.interactive = true
+            if arrows { point() }
+            return
+        }
+        work = Task {
+            try? await Task.sleep(for: .milliseconds(420))
+            guard !Task.isCancelled else { return }
+            board.play(line[ply])
+            ply += 1
+            advance()
+        }
+    }
+}
+
+// MARK: - After a round
+
+/// How the opening went, in sentences.
+struct OpeningVerdict: View {
     let course: OpeningCourse
     let debrief: OpeningDebrief
     let positions: [Position]
+    var helped = false
     var leveledUpTo: Int?
-    /// Jumps to a half-move, where there is a board to jump on.
-    var onJump: ((Int) -> Void)?
-    /// Plays on from a half-move against the partner.
-    var onPlay: ((Int) -> Void)?
+    /// Shows a half-move on the board above.
+    var onJump: (Int) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             if let leveledUpTo {
-                Label("Level \(leveledUpTo) unlocked", systemImage: "arrow.up.circle.fill")
-                    .font(.headline).foregroundStyle(Theme.accent)
+                Text("Level \(leveledUpTo). Your partner is stronger now.").font(.note(.headline, .semibold)).foregroundStyle(Theme.accent)
             }
-            Label(title, systemImage: debrief.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                .font(.headline)
-                .foregroundStyle(debrief.isGood ? Theme.success : Theme.warning)
-            if debrief.isReplay {
-                Text("Played on from an earlier position, so it doesn't count towards your level.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else if debrief.ruledOut, !debrief.endedEarly {
-                Text("Your partner's first moves called for something other than a \(course.name), so this game still counts.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else if !debrief.playedOpening, !debrief.ruledOut {
-                Text("This one never became a \(course.name). Look at the plan before the next game.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            if debrief.endedEarly, !debrief.isReplay, debrief.win >= debrief.goodWin {
-                Text("The game ended before move 10, so it doesn't count as a good opening yet.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
+            Text(title).font(.note(.title3, .semibold)).foregroundStyle(debrief.isGood ? Theme.ink : Theme.failure)
+            if let why { Text(why).font(.note(.subheadline)).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true) }
             ForEach(debrief.moments.prefix(3), id: \.self) { m in
-                let row = Text(sentence(m)).font(.subheadline).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                if let onJump {
-                    HStack(spacing: 12) {
-                        Button { onJump(m.ply) } label: { HStack { row; Spacer(minLength: 0) }.contentShape(Rectangle()) }
-                            .buttonStyle(.plain)
-                            .accessibilityHint("Shows the position")
-                        if let onPlay {
-                            Button { onPlay(m.ply) } label: { Image(systemName: "play.fill").font(.footnote) }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.circle)
-                                .accessibilityLabel("Play from move \(positions[m.ply].fullmoveNumber)")
-                        }
+                Button { onJump(m.ply) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("\(positions[m.ply].fullmoveNumber)").font(.move(.subheadline)).foregroundStyle(Theme.failure)
+                            .padding(5).overlay(Circle().strokeBorder(Theme.failure, lineWidth: 1.3))
+                        Text(sentence(m)).font(.note(.body)).foregroundStyle(Theme.ink)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
                     }
-                } else { row }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the position")
             }
             if debrief.moments.isEmpty, debrief.punished > 0 {
-                Text("You made the most of your partner's mistake.").font(.subheadline).foregroundStyle(.secondary)
+                Text("You made the most of your partner's mistake.").font(.note(.body)).foregroundStyle(Theme.ink)
+            }
+            if helped, debrief.isGood {
+                Text("Half a mark, because you had help.").font(.note(.subheadline)).foregroundStyle(Theme.pencil)
             }
         }
-        // The result screen is short on space, and would cut the sentences off.
-        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
     }
 
     private var title: String {
-        if debrief.win >= 60 { return "You came out better" }
-        if debrief.win >= OpeningDebrief.goodWin { return "You came out level" }
-        if debrief.win >= debrief.goodWin { return "You came out fine for a \(course.name)" }
-        return "You came out worse"
+        if debrief.win >= 60 { return "You came out better." }
+        if debrief.win >= OpeningDebrief.goodWin { return "You came out level." }
+        if debrief.win >= debrief.goodWin { return "You came out fine for a \(course.name)." }
+        return "You came out worse."
+    }
+
+    private var why: String? {
+        if debrief.isReplay { return "Played on from an earlier position, so it doesn't count towards your level." }
+        if debrief.ruledOut, !debrief.endedEarly { return "Your partner's first moves called for something other than a \(course.name), so this still counts." }
+        if !debrief.playedOpening, !debrief.ruledOut { return "This one never became a \(course.name). Look at the plan before the next round." }
+        if debrief.endedEarly, debrief.win >= debrief.goodWin { return "It ended before move 10, so it doesn't count as a good round yet." }
+        return nil
     }
 
     private func sentence(_ m: OpeningDebrief.Moment) -> String {
         let p = positions[m.ply]
-        let number = "Move \(p.fullmoveNumber)"
         return m.missedChance
-            ? "\(number): your partner slipped, and \(p.san(m.best)) would have punished it."
-            : "\(number): \(p.san(m.best)) was better than \(p.san(m.played))."
+            ? "Your partner slipped, and \(p.san(m.best)) would have punished it."
+            : "\(p.san(m.best)) was better than \(p.san(m.played))."
     }
 }
 
-// MARK: - Learn tab
+// MARK: - Library
 
-/// The two openings you're learning, one for each color, and the way to change them.
-struct CourseRow: View {
-    var open: (String?) -> Void
+/// Your two openings, one for each color.
+struct OpeningChoices: View {
+    var open: (PieceColor, String?) -> Void
     @EnvironmentObject private var store: Store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Your openings").font(.headline)
-                Spacer()
-                if store.chosenOpening(.white) != nil || store.chosenOpening(.black) != nil {
-                    Button("Change") { Haptics.tap(); open(nil) }.font(.subheadline.weight(.semibold)).tint(Theme.accent)
-                }
-            }
+        VStack(spacing: 0) {
             row(.white)
-            Divider()
             row(.black)
         }
-        .card()
     }
 
     private func row(_ side: PieceColor) -> some View {
         let course = store.chosenOpening(side)
-        return Button { Haptics.tap(); open(course?.id) } label: {
+        return Button { Haptics.tap(); open(side, course?.id) } label: {
             HStack(spacing: 14) {
-                Circle()
-                    .fill(side == .white ? Color.white : Color(white: 0.15))
-                    .overlay(Circle().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1))
-                    .frame(width: 22, height: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(course?.name ?? "Choose an opening").font(.body.weight(.semibold))
-                        .foregroundStyle(course == nil ? Theme.accent : .primary)
-                    Text(course.map(status) ?? "With \(side.name)").font(.subheadline).foregroundStyle(.secondary)
+                if let course {
+                    MiniBoard(position: course.keyPosition, orientation: side).frame(width: 64, height: 64).accessibilityHidden(true)
+                } else {
+                    RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.rule, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .overlay(Image(systemName: "plus").foregroundStyle(Theme.accent))
+                        .frame(width: 64, height: 64)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        SideDot(color: side, size: 11)
+                        Text("With \(side.name)").font(.footnote).foregroundStyle(Theme.pencil)
+                    }
+                    Text(course?.name ?? "Pick an opening").font(.note(.headline, .semibold)).foregroundStyle(course == nil ? Theme.accent : Theme.ink)
+                    if let course { Text(status(course)).font(.subheadline).foregroundStyle(Theme.pencil) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil)
             }
+            .card()
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("With \(side.name): \(course.map { "\($0.name), \(status($0))" } ?? "choose an opening")")
+        .accessibilityLabel("With \(side.name): \(course.map { "\($0.name), \(status($0))" } ?? "pick an opening")")
     }
 
     private func status(_ c: OpeningCourse) -> String {
-        guard let p = store.state.courses[c.id] else { return "Not played yet" }
-        return "Level \(p.level) · \(p.goodCount) of \(CourseProgress.goodNeeded) good games"
+        guard let p = store.state.courses[c.id], p.gamesPlayed > 0 else { return "Not played yet" }
+        return "Level \(p.level), \(p.gamesPlayed) round\(p.gamesPlayed == 1 ? "" : "s") played"
     }
 }

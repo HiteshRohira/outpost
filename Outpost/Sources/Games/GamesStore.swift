@@ -65,6 +65,8 @@ private struct GamesFile: Codable {
     var archives: [String: [String]] = [:]
     /// Latest end time seen per username (lowercased), for new-game detection.
     var lastSeen: [String: Date] = [:]
+    /// Games removed by hand, so the next refresh doesn't bring them back.
+    var deleted: Set<String> = []
 
     init() {}
 
@@ -75,6 +77,7 @@ private struct GamesFile: Codable {
         etags = (try? c.decodeIfPresent([String: String].self, forKey: .etags)) ?? [:]
         archives = (try? c.decodeIfPresent([String: [String]].self, forKey: .archives)) ?? [:]
         lastSeen = (try? c.decodeIfPresent([String: Date].self, forKey: .lastSeen)) ?? [:]
+        deleted = (try? c.decodeIfPresent(Set<String>.self, forKey: .deleted)) ?? []
     }
 }
 
@@ -326,15 +329,17 @@ final class GamesStore: ObservableObject {
     }
 
     func setUserColor(_ c: PieceColor, for id: String) {
-        guard let i = games.firstIndex(where: { $0.id == id }), games[i].userColor != c else { return }
-        games[i].userColor = c
+        guard let i = games.firstIndex(where: { $0.id == id }), games[i].userColor != c || !games[i].userColorKnown else { return }
         games[i].userColorKnown = true
+        guard games[i].userColor != c else { scheduleSave(); return }
+        games[i].userColor = c
         games[i].analysis = nil // key moments depend on the side
         scheduleSave()
     }
 
     func delete(_ id: String) {
         games.removeAll { $0.id == id }
+        file.deleted.insert(id)
         scheduleSave()
     }
 
@@ -419,7 +424,11 @@ final class GamesStore: ObservableObject {
                     positions: item.pgn.positions,
                     userColor: current.userColor,
                     fromPly: current.fromPly ?? 0,
-                    level: level
+                    level: level,
+                    // The game on your screen goes first.
+                    gate: { [weak self] in
+                        while quiet, self?.reviewAnalyzing.isEmpty == false, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+                    }
                 ) { [weak self] p in
                     guard let self, self.batchRunId == myRun else { return }
                     if quiet, !AutoPractice.phoneIsReady { self.batchTask?.cancel() }
@@ -465,6 +474,12 @@ final class GamesStore: ObservableObject {
     }
 
     var isBatchAnalyzing: Bool { batchTask != nil }
+    /// Stockfish is working on a game somewhere, so a speed test now would measure the wrong thing.
+    var isEngineBusy: Bool { batchTask != nil || !soloProgress.isEmpty || !reviewAnalyzing.isEmpty }
+
+    /// Games worth listing. Opening rounds live on the opening's own page.
+    func listedGames(username: String) -> [ChessGame] { visibleGames(username: username).filter { !$0.isRound } }
+    func rounds(of course: String) -> [ChessGame] { games.filter { $0.isRound && $0.course == course }.sorted { $0.endTime > $1.endTime } }
 
     /// Marks a game as being analyzed by its review screen, so the batch doesn't repeat the work.
     func beginReviewAnalysis(_ id: String) { reviewAnalyzing[id, default: 0] += 1 }
@@ -540,9 +555,9 @@ final class GamesStore: ObservableObject {
         return fresh
     }
 
-    private func merge(_ list: [ChessComGame], username: String) {
+    func merge(_ list: [ChessComGame], username: String) {
         // Months can hold thousands of games: collect first, then publish once.
-        var known = Set(games.map(\.id))
+        var known = Set(games.map(\.id)).union(file.deleted)
         let added = list.compactMap { Self.game(from: $0, username: username) }.filter { known.insert($0.id).inserted }
         guard !added.isEmpty else { return }
         games = (games + added).sorted { $0.endTime > $1.endTime }
@@ -550,6 +565,7 @@ final class GamesStore: ObservableObject {
     }
 
     private func upsert(_ g: ChessGame) {
+        file.deleted.remove(g.id)
         if let i = games.firstIndex(where: { $0.id == g.id }) { games[i] = g } else { games.append(g) }
         games.sort { $0.endTime > $1.endTime }
         prune()

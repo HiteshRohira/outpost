@@ -110,6 +110,21 @@ final class ProgressTests: XCTestCase {
 
     // MARK: Today
 
+    func testUnitsBelowTheStartingLevelAreSkippedUntilOpened() {
+        store = Store(inMemory: true)
+        store.now = { [unowned self] in clock }
+        store.applyOnboarding(experience: 3, username: "")
+        let skipped = { Curriculum.units.filter(self.store.isSkipped).map(\.id) }
+        let below = Curriculum.units.filter { [1, 2].contains($0.stage) }.map(\.id)
+        XCTAssertEqual(skipped(), below, "the rules count as done, and the starting stage is the path")
+        store.completeLesson(Curriculum.unit("fork")!)
+        XCTAssertEqual(skipped(), below.filter { $0 != "fork" })
+    }
+
+    func testANewPlayerHasSkippedNothing() {
+        XCTAssertTrue(Curriculum.units.filter(store.isSkipped).isEmpty)
+    }
+
     private func plan(_ games: [ChessGame] = [], unfinished: SavedSparringGame? = nil) -> DailyPlan {
         DailyPlan.make(store: store, games: games, unfinished: unfinished)
     }
@@ -118,8 +133,26 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(plan().steps.map(\.kind), [.learn, .play])
         XCTAssertEqual(plan().next?.action, .learn(.lesson(unit)))
         store.completeLesson(unit)
-        XCTAssertEqual(plan().steps.first?.kind, .fresh, "there is something to keep fresh now")
-        XCTAssertEqual(plan().steps.first { $0.kind == .learn }?.isDone, true)
+        XCTAssertEqual(plan().next?.kind, .play, "the lesson is done, so the opening is next")
+        XCTAssertEqual(plan().steps.map(\.kind), [.learn, .play, .fresh])
+    }
+
+    func testSomeoneWhoNeverPlayedOnlySeesTheRules() {
+        store = Store(inMemory: true)
+        store.applyOnboarding(experience: 0, username: "")
+        XCTAssertEqual(plan().steps.map(\.kind), [.learn])
+        store.completeLesson(Curriculum.unit("rules")!)
+        XCTAssertEqual(plan().steps.map(\.kind), [.learn, .play])
+    }
+
+    func testOpeningsLeadForEveryoneElse() {
+        store = Store(inMemory: true)
+        store.now = { [unowned self] in clock }
+        store.applyOnboarding(experience: 2, username: "")
+        XCTAssertEqual(plan().steps.map(\.kind), [.play, .learn])
+        XCTAssertEqual(plan().next?.action, .chooseOpening(.white))
+        store.startCourse(OpeningCourse.course("london")!, band: 1200)
+        XCTAssertEqual(plan().next?.action, .course("london"))
     }
 
     func testPlanTicksOffAndStartsOverTomorrow() {
@@ -131,18 +164,36 @@ final class ProgressTests: XCTestCase {
         XCTAssertNil(plan().next)
         clock += 86400
         XCTAssertEqual(plan().doneCount, 0)
-        XCTAssertEqual(plan().next?.kind, .fresh)
+        XCTAssertEqual(plan().next?.kind, .learn)
     }
 
-    func testPlayStepPrefersWhatIsAlreadyGoing() {
+    func testLastGameIsOfferedOnceWhileItIsFresh() {
+        let review = { (games: [ChessGame]) in self.plan(games).steps.first { $0.kind == .review }?.action }
         let recent = Fixtures.game(source: .chesscom, endTime: clock - 3600)
-        XCTAssertEqual(plan([recent]).steps.last?.action, .review(recent.id))
+        XCTAssertEqual(review([recent]), .review(recent.id))
         store.state.lastReviewed = recent.id
-        XCTAssertEqual(plan([recent]).steps.last?.action, .spar, "already looked at")
-        XCTAssertEqual(plan([Fixtures.game(source: .chesscom, endTime: clock - 9 * 86400)]).steps.last?.action, .spar)
-        store.startCourse(OpeningCourse.course("london")!, band: 1200)
-        XCTAssertEqual(plan([recent]).steps.last?.action, .course("london"))
+        XCTAssertNil(review([recent]), "already looked at")
+        XCTAssertNil(review([Fixtures.game(source: .chesscom, endTime: clock - 9 * 86400)]))
+        XCTAssertNil(review([Fixtures.game(source: .sparring, endTime: clock - 3600)]))
+    }
+
+    func testAnUnfinishedGameComesFirst() {
         let open = SavedSparringGame(startedAt: clock, userColor: .white, band: 1200, userElo: 1200, moves: ["e2e4"])
-        XCTAssertEqual(plan([recent], unfinished: open).steps.last?.action, .resumeSparring)
+        XCTAssertEqual(plan(unfinished: open).next?.action, .resumeSparring)
+        store.markPlan(.play)
+        XCTAssertEqual(plan(unfinished: open).next?.action, .resumeSparring, "even when you already played today")
+    }
+
+    func testALessonKeepsItsPlace() {
+        store.saveLessonStep(3, for: unit)
+        XCTAssertEqual(store.state.lessonSteps[unit.id], 3)
+        XCTAssertEqual(plan().next?.cta, "Continue lesson")
+        store.completeLesson(unit)
+        XCTAssertNil(store.state.lessonSteps[unit.id])
+    }
+
+    func testYourOwnMistakesDoNotGiveAwayTheTheme() {
+        XCTAssertTrue(PuzzleContext.personal.themeHidden)
+        XCTAssertFalse(PuzzleContext.practice(unit.id).themeHidden)
     }
 }

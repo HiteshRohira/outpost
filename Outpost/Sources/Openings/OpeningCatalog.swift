@@ -231,7 +231,7 @@ extension OpeningCourse {
     /// The choices, grouped the way people decide: one opening with White and one with Black.
     static let groups: [(title: String, courses: [OpeningCourse])] = [
         ("With White", all.filter { $0.side == .white }),
-        ("With Black, against 1. e4", all.filter { $0.side == .black && $0.partnerStart.first == "e2e4" }),
-        ("With Black, against 1. d4", all.filter { $0.side == .black && $0.partnerStart.first == "d2d4" }),
+        ("Against 1. e4", all.filter { $0.side == .black && $0.partnerStart.first == "e2e4" }),
+        ("Against 1. d4", all.filter { $0.side == .black && $0.partnerStart.first == "d2d4" }),
     ]
 }

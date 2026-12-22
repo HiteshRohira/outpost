@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Basic types
 
-enum PieceColor: String, Codable, Hashable {
+enum PieceColor: String, Codable, Hashable, CaseIterable {
     case white, black
     var opposite: PieceColor { self == .white ? .black : .white }
     var fenChar: String { self == .white ? "w" : "b" }

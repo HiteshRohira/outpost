@@ -14,6 +14,9 @@ struct SavedSparringGame: Codable, Equatable {
     var style: OpeningPartner.Style? = nil
     /// The half-move where the partner made its planned mistake.
     var mistakePly: Int? = nil
+    /// The partner's reply you asked to practice against.
+    var reply: String? = nil
+    var helped: Bool? = nil
 
     var moveNumber: Int { moves.count / 2 + 1 }
 

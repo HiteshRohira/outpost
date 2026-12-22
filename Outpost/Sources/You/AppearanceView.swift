@@ -8,54 +8,58 @@ struct AppearanceView: View {
 
     var body: some View {
         List {
-            Section {
-                AppearancePreview()
-                    .frame(maxWidth: 340)
-                    .frame(maxWidth: .infinity)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-                    .listRowBackground(Color.clear)
-            }
-
-            Section("Board") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
-                    ForEach(BoardTheme.builtIns) { theme in
-                        swatchButton(theme)
-                    }
-                    ForEach(appearance.importedBoards) { theme in
-                        swatchButton(theme)
-                            .contextMenu {
-                                Button("Delete", systemImage: "trash", role: .destructive) { appearance.deleteBoard(theme.id) }
-                            }
-                    }
+            Group {
+                Section {
+                    AppearancePreview()
+                        .frame(maxWidth: 340)
+                        .frame(maxWidth: .infinity)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
                 }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .listRowInsets(EdgeInsets())
-            }
 
-            Section("Pieces") {
-                ForEach(appearance.pieceSets) { set in
-                    Button { select(pieces: set.id) } label: {
-                        PieceSetRow(set: set, selected: set.id == appearance.pieceSetId)
+                Section("Board") {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
+                        ForEach(BoardTheme.builtIns) { theme in
+                            swatchButton(theme)
+                        }
+                        ForEach(appearance.importedBoards) { theme in
+                            swatchButton(theme)
+                                .contextMenu {
+                                    Button("Delete", systemImage: "trash", role: .destructive) { appearance.deleteBoard(theme.id) }
+                                }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .swipeActions {
-                        if !set.builtIn {
-                            Button("Delete", systemImage: "trash", role: .destructive) { appearance.deletePieceSet(set.id) }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 12)
+                    .listRowInsets(EdgeInsets())
+                }
+
+                Section("Pieces") {
+                    ForEach(appearance.pieceSets) { set in
+                        Button { select(pieces: set.id) } label: {
+                            PieceSetRow(set: set, selected: set.id == appearance.pieceSetId)
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions {
+                            if !set.builtIn {
+                                Button("Delete", systemImage: "trash", role: .destructive) { appearance.deletePieceSet(set.id) }
+                            }
                         }
                     }
                 }
-            }
 
-            Section {
-                Button { importing = true } label: {
-                    Label("Add a pack", systemImage: "square.and.arrow.down")
+                Section {
+                    Button { importing = true } label: {
+                        Label("Add a pack", systemImage: "square.and.arrow.down")
+                    }
+                } footer: {
+                    Text("Or AirDrop a .chesspack file to this iPhone.")
                 }
-            } footer: {
-                Text("Or AirDrop a .chesspack file to this iPhone.")
             }
+            .listRowBackground(Theme.sheet)
         }
         .listStyle(.insetGrouped)
+        .paperList()
         .onDisappear { appearance.trimCache() }
         .navigationTitle("Board & pieces")
         .navigationBarTitleDisplayMode(.inline)
@@ -124,7 +128,7 @@ struct BoardSwatch: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Theme.accent)
+                        .foregroundStyle(Theme.onAccent, Theme.accent)
                         .offset(x: 3, y: -3)
                 }
             }

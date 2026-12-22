@@ -9,20 +9,20 @@ struct OnboardingView: View {
     @State private var username = ""
     @FocusState private var focused: Bool
 
-    private let levels: [(String, String, String)] = [
-        ("Never played", "Start from how pieces move", "sparkles"),
-        ("Know the rules", "Start with simple checkmates", "checkmark.circle"),
-        ("Play casually", "Skip ahead to tactics", "figure.walk"),
-        ("Play regularly", "Jump to core tactics", "bolt"),
+    private let levels: [(String, String)] = [
+        ("Never played", "Start from how the pieces move"),
+        ("I know the rules", "Start with simple checkmates"),
+        ("I play now and then", "Pick an opening, and start at forks and pins"),
+        ("I play regularly", "Pick an opening, and start at deeper tactics"),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                ForEach(0..<3, id: \.self) { i in
-                    Capsule()
-                        .fill(i <= page ? Theme.accent : Color(.tertiarySystemFill))
-                        .frame(height: 5)
+                ForEach(0..<pages, id: \.self) { i in
+                    Rectangle()
+                        .fill(i <= page ? Theme.accent : Theme.track)
+                        .frame(height: 2)
                 }
             }
             .padding(.horizontal, 24)
@@ -42,13 +42,16 @@ struct OnboardingView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(Theme.page.ignoresSafeArea())
         // Kept through "Reset progress", or shared in before this page opened.
         .onAppear { if username.isEmpty { username = store.state.settings.username } }
         .onChange(of: store.state.settings.username) { _, u in if !u.isEmpty { username = u } }
     }
 
-    /// Typed something that isn't a chess.com name; Skip still works.
+    /// Someone who never played has no games to bring in.
+    private var pages: Int { experience == 0 ? 2 : 3 }
+
+    /// Typed something that isn't a chess.com name.
     private var badUsername: Bool {
         page == 2 && !username.isEmpty && ChessComProfile.username(from: username) == nil
     }
@@ -72,14 +75,14 @@ struct OnboardingView: View {
                     HStack(spacing: 0) { appearance.board.lightColor; appearance.board.darkColor }
                     HStack(spacing: 0) { appearance.board.darkColor; appearance.board.lightColor }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             )
             VStack(spacing: 10) {
-                Text("Get better at chess,\none idea at a time.")
-                    .font(.system(.title, design: .rounded).bold())
+                Text("Learn your openings\nby playing them.")
+                    .font(.system(.title, design: .serif).bold())
                     .multilineTextAlignment(.center)
-                Text("Short lessons. Puzzles that adapt to you.")
+                Text("Short rounds against a partner who plays like a person, then the one move to fix.")
+                    .multilineTextAlignment(.center)
                     .font(.body)
                     .foregroundStyle(.secondary)
             }
@@ -93,34 +96,26 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 20) {
             Spacer().frame(height: 24)
             Text("How much chess do you know?")
-                .font(.system(.title2, design: .rounded).bold())
-            VStack(spacing: 10) {
+                .font(.system(.title2, design: .serif).bold())
+            VStack(spacing: 0) {
                 ForEach(levels.indices, id: \.self) { i in
                     Button {
                         Haptics.tap()
                         withAnimation(.snappy) { experience = i }
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: levels[i].2)
-                                .font(.title3)
-                                .foregroundStyle(experience == i ? .white : Theme.accent)
-                                .frame(width: 42, height: 42)
-                                .background(experience == i ? Theme.accent : Theme.accentSoft, in: Circle())
+                            RoundMark(kind: experience == i ? .good : .empty, size: 18)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(levels[i].0).font(.headline).foregroundStyle(.primary)
-                                Text(levels[i].1).font(.subheadline).foregroundStyle(.secondary)
+                                Text(levels[i].0).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+                                Text(levels[i].1).font(.subheadline).foregroundStyle(Theme.pencil)
                             }
                             Spacer()
-                            if experience == i {
-                                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent).font(.title3)
-                                    .transition(.scale.combined(with: .opacity))
-                            }
                         }
-                        .padding(14)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(experience == i ? Theme.accent : .clear, lineWidth: 2))
+                        .card()
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
+                    .accessibilityAddTraits(experience == i ? .isSelected : [])
                 }
             }
             Spacer()
@@ -132,13 +127,13 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer().frame(height: 24)
             Text("Play on chess.com?")
-                .font(.system(.title2, design: .rounded).bold())
-            Text("Add your username and we'll pull in your games to review. Optional.")
+                .font(.system(.title2, design: .serif).bold())
+            Text("Add your username and your games show up here to look back at. You can do this later too.")
                 .foregroundStyle(.secondary)
             ChessComUsernameField(text: $username, boxed: false, onSubmit: finish)
                 .focused($focused)
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
             ChessComHelp()
             Spacer()
         }
@@ -146,26 +141,18 @@ struct OnboardingView: View {
     }
 
     private var footer: some View {
-        VStack(spacing: 10) {
-            Button(page == 2 ? (username.isEmpty ? "Start learning" : "Continue") : "Continue") {
+        let last = page == pages - 1
+        return VStack(spacing: 10) {
+            Button(last ? (page == 2 && username.isEmpty ? "Continue without it" : "Start") : "Continue") {
                 Haptics.tap()
-                if page == 2 { finish() } else { withAnimation(.smooth(duration: 0.35)) { page += 1 } }
+                if last { finish() } else { withAnimation(.smooth(duration: 0.35)) { page += 1 } }
             }
             .buttonStyle(PrimaryButtonStyle())
             .disabled((page == 1 && experience == nil) || badUsername)
-            .opacity((page == 1 && experience == nil) || badUsername ? 0.5 : 1)
-            if page == 2 {
-                Button("Skip") { username = store.state.settings.username; finish() }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(height: 30)
-            } else if page > 0 {
-                Button("Back") { withAnimation(.smooth(duration: 0.35)) { page -= 1 } }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(height: 30)
+            if page > 0 {
+                Button("Back") { focused = false; withAnimation(.smooth(duration: 0.35)) { page -= 1 } }.buttonStyle(QuietButtonStyle())
             } else {
-                Color.clear.frame(height: 30)
+                Color.clear.frame(height: 36)
             }
         }
     }
@@ -174,7 +161,7 @@ struct OnboardingView: View {
         focused = false
         guard !badUsername else { return }
         username = ChessComProfile.username(from: username) ?? ""
-        router.tab = .learn
+        router.tab = .today
         Haptics.success()
         store.applyOnboarding(experience: experience ?? 0, username: username)
     }

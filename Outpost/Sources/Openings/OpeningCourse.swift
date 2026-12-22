@@ -103,6 +103,11 @@ struct CourseGame: Codable, Hashable {
     let goodOpening: Bool
     /// 1 win, 0.5 draw, 0 loss.
     let points: Double
+    /// You had a hint or took a move back. Missing in older saves.
+    var helped: Bool? = nil
+
+    /// What the game adds towards the next level: a round you played with help is worth half.
+    var credit: Double { goodOpening ? (helped == true ? 0.5 : 1) : 0 }
 }
 
 struct CourseProgress: Codable, Hashable {
@@ -131,7 +136,7 @@ struct CourseProgress: Codable, Hashable {
     static let goodNeeded = 4
     static let pointsNeeded = 2.5
 
-    var goodCount: Int { recent.filter(\.goodOpening).count }
+    var credit: Double { recent.reduce(0) { $0 + $1.credit } }
     var points: Double { recent.reduce(0) { $0 + $1.points } }
 
     /// Adds a finished, analyzed game. Returns true if it moved you up a level.
@@ -141,7 +146,7 @@ struct CourseProgress: Codable, Hashable {
         gamesPlayed += 1
         recent.append(g)
         if recent.count > Self.window { recent.removeFirst(recent.count - Self.window) }
-        guard recent.count == Self.window, goodCount >= Self.goodNeeded, points >= Self.pointsNeeded else { return false }
+        guard recent.count == Self.window, credit >= Double(Self.goodNeeded), points >= Self.pointsNeeded else { return false }
         level += 1
         band = min(SparringLevel.bands.last!, band + 100)
         recent = []
@@ -228,6 +233,8 @@ struct OpeningDebrief: Equatable {
 
     /// The opening is judged after ten moves each.
     static let endPly = 20
+    /// A round stops after twelve, so the last judged moves have had an answer.
+    static let roundPly = 24
     /// At least this share of winning chances counts as coming out in good shape, unless the opening says otherwise.
     static let goodWin = 45.0
     static let slipDrop = 10.0

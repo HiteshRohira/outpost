@@ -1,25 +1,25 @@
 import Foundation
 
-/// The one answer to "what should I do now?". Up to three steps a day: keep old ideas fresh,
-/// learn something, and use it in a game.
+/// The one answer to "what should I do now?". Up to four short steps a day: play your opening, look back at
+/// your last game, keep old ideas fresh, and learn something.
 struct DailyPlan: Equatable {
-    enum Kind: String, CaseIterable { case fresh, learn, play }
+    enum Kind: String, CaseIterable { case play, review, fresh, learn }
 
     enum Action: Equatable {
         case mix
         case learn(LearnFlow)
         case resumeSparring
         case course(String)
+        case chooseOpening(PieceColor)
         case review(String)
-        case spar
     }
 
     struct Step: Identifiable, Equatable {
         var id: Kind { kind }
         let kind: Kind
         let title: String
+        /// One line on why, or what's waiting.
         let subtitle: String
-        let symbol: String
         /// Button text when this is the next step.
         let cta: String
         let action: Action
@@ -30,7 +30,7 @@ struct DailyPlan: Equatable {
 
     var next: Step? { steps.first { !$0.isDone } }
     var doneCount: Int { steps.filter(\.isDone).count }
-    /// Two of three is a full day. Anything more is extra.
+    /// Two steps is a full day. Anything more is extra.
     var isFullDay: Bool { !steps.isEmpty && doneCount >= min(2, steps.count) }
 
     /// Games newer than this are worth suggesting for review.
@@ -39,58 +39,90 @@ struct DailyPlan: Equatable {
     @MainActor
     static func make(store: Store, games: [ChessGame], unfinished: SavedSparringGame?) -> DailyPlan {
         let done = store.planDoneToday
-        var steps: [Step] = []
+        let learn = learn(store: store, isDone: done.contains(.learn))
+        // Nobody can play a round before they know how the pieces move.
+        if let unit = store.nextUnit, unit.isRulesUnit, let learn { return DailyPlan(steps: [learn]) }
 
-        let personal = store.state.personal.reduce(into: Set<String>()) { $0.insert($1.id) }
+        let play = play(store: store, unfinished: unfinished, isDone: done.contains(.play))
+        let rest = [review(store: store, games: games, isDone: done.contains(.review)), fresh(store: store, isDone: done.contains(.fresh))]
+        // Openings lead, except for beginners who don't know the basic ideas yet.
+        let learnFirst = unfinished == nil && store.state.experience <= 1 && (store.nextUnit?.stage ?? 9) <= 1
+        return DailyPlan(steps: (learnFirst ? [learn, play] + rest : [play] + rest + [learn]).compactMap { $0 })
+    }
+
+    @MainActor
+    private static func learn(store: Store, isDone: Bool) -> Step? {
+        guard let unit = store.nextUnit else { return nil }
+        let up = store.progress(unit)
+        let started = store.state.lessonSteps[unit.id] != nil
+        let subtitle = up.weakSpot ? "This slipped. A few puzzles will rebuild it."
+            : started ? "You're partway through this lesson."
+            : !up.lessonDone ? unit.subtitle + "."
+            : (Mastery.towardSolid(up) ?? "Keep practicing") + "."
+        return Step(kind: .learn, title: unit.title, subtitle: subtitle,
+                    cta: up.weakSpot ? "Fix it" : up.lessonDone ? "Practice" : started ? "Continue lesson" : "Start lesson",
+                    action: .learn(store.flow(for: unit)), isDone: isDone)
+    }
+
+    @MainActor
+    private static func fresh(store: Store, isDone: Bool) -> Step? {
+        let personal = Set(store.state.personal.map(\.id))
         let due = store.dueReviews()
         let fromGames = due.filter { personal.contains($0.puzzleId) }.count
         let reviews = due.count - fromGames
         let checks = store.dueCheckUnits().count
-        if done.contains(.fresh) || !due.isEmpty || checks > 0 || !store.practicedUnits.isEmpty {
-            var parts: [String] = []
-            if fromGames > 0 { parts.append("\(fromGames) from your games") }
-            if reviews > 0 { parts.append("\(reviews) review\(reviews == 1 ? "" : "s")") }
-            if checks > 0 { parts.append("\(checks) check-up\(checks == 1 ? "" : "s")") }
-            steps.append(Step(kind: .fresh, title: "Daily mix",
-                              subtitle: parts.isEmpty ? "Mixed puzzles from what you've learned" : parts.joined(separator: " · "),
-                              symbol: "shuffle", cta: store.mixDoneToday > 0 ? "Continue" : "Start",
-                              action: .mix, isDone: done.contains(.fresh)))
-        }
-
-        if let unit = store.nextUnit {
-            let up = store.progress(unit)
-            let subtitle = up.weakSpot ? "This slipped. A few puzzles will rebuild it."
-                : !up.lessonDone ? unit.subtitle
-                : Mastery.towardSolid(up) ?? "Keep practicing"
-            steps.append(Step(kind: .learn, title: unit.title, subtitle: subtitle, symbol: unit.symbol,
-                              cta: up.weakSpot ? "Fix it" : up.lessonDone ? "Practice" : "Start lesson",
-                              action: .learn(store.flow(for: unit)), isDone: done.contains(.learn)))
-        }
-
-        steps.append(play(store: store, games: games, unfinished: unfinished, isDone: done.contains(.play)))
-        return DailyPlan(steps: steps)
+        guard isDone || !due.isEmpty || checks > 0 || !store.practicedUnits.isEmpty else { return nil }
+        var parts: [String] = []
+        if fromGames > 0 { parts.append("\(fromGames) from your own games") }
+        if reviews > 0 { parts.append("\(reviews) you missed before") }
+        if checks > 0 { parts.append("\(checks) check-up\(checks == 1 ? "" : "s")") }
+        let doneToday = store.mixDoneToday, left = max(0, Store.mixGoal - doneToday)
+        let why = parts.isEmpty ? "Mixed from what you've learned." : "With " + parts.formatted(.list(type: .and).locale(Locale(identifier: "en"))) + "."
+        return Step(kind: .fresh, title: doneToday > 0 && left > 0 ? "\(left) puzzle\(left == 1 ? "" : "s") left today" : "Daily mix, \(Store.mixGoal) puzzles",
+                    subtitle: why, cta: doneToday > 0 ? "Continue" : "Start", action: .mix, isDone: isDone)
     }
 
     @MainActor
-    private static func play(store: Store, games: [ChessGame], unfinished: SavedSparringGame?, isDone: Bool) -> Step {
+    private static func review(store: Store, games: [ChessGame], isDone: Bool) -> Step? {
+        guard let g = games.first(where: { $0.source == .chesscom && $0.userColorKnown }),
+              store.now().timeIntervalSince(g.endTime) < freshGameAge, isDone || g.id != store.state.lastReviewed,
+              // Nothing to look back at when it went without a mistake.
+              isDone || g.analysis?.keyMoments.isEmpty != true else { return nil }
+        let how = switch g.result { case .win: "You won."; case .loss: "You lost."; case .draw: "A draw."; case .unknown: "" }
+        return Step(kind: .review, title: "Your game against \(g.opponent.username)",
+                    subtitle: (how + " Find the moves you missed.").trimmingCharacters(in: .whitespaces),
+                    cta: "Look back", action: .review(g.id), isDone: isDone)
+    }
+
+    @MainActor
+    private static func play(store: Store, unfinished: SavedSparringGame?, isDone: Bool) -> Step {
         if let unfinished {
-            return Step(kind: .play, title: "Finish your game", subtitle: unfinished.summary, symbol: "person.2.fill",
-                        cta: "Resume", action: .resumeSparring, isDone: isDone)
+            let course = OpeningCourse.course(unfinished.course)
+            return Step(kind: .play, title: course.map { "Finish your \($0.name) round" } ?? "Finish your game",
+                        subtitle: "Move \(unfinished.moveNumber). You play \(unfinished.userColor.name).",
+                        cta: "Resume", action: .resumeSparring, isDone: false)
         }
         if let course = store.nextOpening {
             let p = store.state.courses[course.id]
-            return Step(kind: .play, title: "Play the \(course.name)",
-                        subtitle: p.map { "Level \($0.level) · Partner \(SparringLevel.label($0.band))" } ?? "Your first game with it, as \(course.side.name)",
-                        symbol: course.symbol,
-                        cta: "Play", action: .course(course.id), isDone: isDone)
+            let subtitle = if let p, p.gamesPlayed > 0 { p.standing } else { "Twelve moves as \(course.side.name), then a verdict." }
+            return Step(kind: .play, title: "Play the \(course.name)", subtitle: subtitle,
+                        cta: "Play a round", action: .course(course.id), isDone: isDone)
         }
-        if let g = games.first(where: { $0.source == .chesscom && $0.userColorKnown }), g.id != store.state.lastReviewed,
-           store.now().timeIntervalSince(g.endTime) < freshGameAge {
-            return Step(kind: .play, title: "Review your last game", subtitle: "vs \(g.opponent.username) · \(g.result.word)",
-                        symbol: "magnifyingglass", cta: "Review", action: .review(g.id), isDone: isDone)
-        }
-        return Step(kind: .play, title: "Play a game", subtitle: "Against a human-like partner at your level",
-                    symbol: "person.2.fill", cta: "Play", action: .spar, isDone: isDone)
+        return Step(kind: .play, title: "Learn an opening with White",
+                    subtitle: "Pick one and play short rounds until it feels like yours.",
+                    cta: "Pick an opening", action: .chooseOpening(.white), isDone: isDone)
+    }
+}
+
+extension CourseProgress {
+    /// Where you stand, in one sentence.
+    var standing: String {
+        let left = Double(Self.goodNeeded) - credit
+        if recent.isEmpty { return "Level \(level). \(Self.goodNeeded) good rounds out of \(Self.window) move you up." }
+        if left <= 0 { return "Level \(level). Finish one more round to move up." }
+        if left <= 1 { return "Level \(level). One more good round could move you up." }
+        let n = Int(left.rounded(.up))
+        return "Level \(level). \(n) more good rounds to move up."
     }
 }
 

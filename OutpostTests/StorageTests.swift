@@ -110,6 +110,18 @@ final class StorageTests: XCTestCase {
         XCTAssertTrue(moments.allSatisfy { $0.ply % 2 == 1 }, "3...Nf6 lost the game, and it was Black's move")
     }
 
+    func testARemovedGameStaysAway() {
+        let games = GamesStore(inMemory: true)
+        let side = { (n: String) in ChessComGame.Side(username: n, rating: 900, result: "win") }
+        let raw = ChessComGame(url: "https://www.chess.com/game/live/42", pgn: Fixtures.scholars, end_time: 1_800_000_000, time_class: "rapid",
+                               rules: "chess", uuid: nil, white: side("me"), black: side("them"))
+        games.merge([raw], username: "me")
+        XCTAssertEqual(games.games.count, 1)
+        games.delete(games.games[0].id)
+        games.merge([raw], username: "me")
+        XCTAssertTrue(games.games.isEmpty)
+    }
+
     func testCourseProgressReadsFilesWithMissingFields() throws {
         let p = try JSONDecoder().decode(CourseProgress.self, from: Data(#"{"band":1300,"level":3}"#.utf8))
         XCTAssertEqual([p.band, p.level, p.gamesPlayed], [1300, 3, 0])

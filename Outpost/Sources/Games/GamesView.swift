@@ -8,7 +8,7 @@ struct GamesView: View {
     @State private var showPaste = false
 
     private var username: String { store.state.settings.username.trimmingCharacters(in: .whitespaces) }
-    private var list: [ChessGame] { games.visibleGames(username: username) }
+    private var list: [ChessGame] { games.listedGames(username: username) }
     private var profile: CoachProfile {
         CoachInsightsEngine.build(from: list, userRating: Int(store.state.rating), removed: store.state.removedPersonal)
     }
@@ -16,7 +16,7 @@ struct GamesView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 12) {
+                VStack(spacing: 0) {
                     if username.isEmpty {
                         UsernameCard()
                     }
@@ -40,13 +40,8 @@ struct GamesView: View {
                             .buttonStyle(SecondaryButtonStyle())
                         }
                     } else {
-                        let p = profile
-                        if p.analyzedCount > 0 {
-                            NavigationLink(value: CoachInsightsView.routeId) { CoachSummaryCard(profile: p) }
-                                .buttonStyle(PressableStyle())
-                                .transition(.opacity)
-                        }
-                        BatchAnalyzeCard(list: list, hasInsights: p.analyzedCount > 0)
+                        CoachLine(list: list, profile: profile)
+                        ReadingLine()
                         ForEach(list) { g in
                             NavigationLink(value: g.id) { GameRow(game: g) }
                                 .buttonStyle(PressableStyle())
@@ -67,7 +62,7 @@ struct GamesView: View {
                 .padding(16)
                 .animation(.smooth(duration: 0.3), value: list.map(\.id))
             }
-            .background(Color(.systemGroupedBackground))
+            .paper()
             .refreshable { await games.refresh(username: username) }
             .navigationTitle("Games")
             .toolbar {
@@ -96,15 +91,9 @@ struct GamesView: View {
         .task(id: username) { await games.refreshIfStale(username: username) }
         .onAppear(perform: openPending)
         .onChange(of: router.openGameId) { _, _ in openPending() }
-        .onChange(of: router.openCoachInsights) { _, _ in openPending() }
     }
 
     private func openPending() {
-        if router.openCoachInsights {
-            router.openCoachInsights = false
-            path = [CoachInsightsView.routeId]
-            return
-        }
         guard let id = router.openGameId else { return }
         router.openGameId = nil
         guard games.game(id) != nil else {
@@ -116,53 +105,95 @@ struct GamesView: View {
     }
 }
 
+/// One sentence about your recent games, once there's enough to say something. The numbers are a tap away.
+private struct CoachLine: View {
+    let list: [ChessGame]
+    let profile: CoachProfile
+
+    var body: some View {
+        let slips = list.lazy.filter { $0.analysis != nil }.prefix(10).reduce(0) { $0 + ($1.analysis?.keyMoments.count ?? 0) }
+        if slips >= 3, let weakest = profile.weakestPhase {
+            VStack(alignment: .leading, spacing: 10) {
+                CoachBubble(text: Self.sentence(weakest))
+                NavigationLink("Show the numbers", value: CoachInsightsView.routeId)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.accent)
+                    .padding(.leading, 14)
+            }
+            .padding(.bottom, 20)
+        }
+    }
+
+    private static func sentence(_ phase: GamePhase) -> String {
+        switch phase {
+        case .opening: "Lately you lose the most ground in the opening. A few rounds with your openings will help most."
+        case .middlegame: "Lately most of your slips come in the middlegame. Before each move, look at what your opponent threatens."
+        case .endgame: "Lately you lose the most ground in the endgame. The endgame lessons in the Library are worth a look."
+        }
+    }
+}
+
+/// Shown while games are being read in the background.
+private struct ReadingLine: View {
+    @EnvironmentObject private var games: GamesStore
+    var body: some View {
+        if let b = games.batchProgress {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Reading your games, \(b.currentIndex) of \(b.totalCount)").font(.subheadline).foregroundStyle(Theme.pencil)
+                Spacer()
+                Button("Stop") { Haptics.tap(); games.cancelBatchAnalysis() }.font(.subheadline).foregroundStyle(Theme.accent)
+            }
+            .padding(.bottom, 14)
+        }
+    }
+}
+
 // MARK: - Rows
 
+/// What the game was about comes first. The result is a letter, the rest is small print.
 private struct GameRow: View {
     let game: ChessGame
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(game.result.letter)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(game.result.color, in: Circle())
+                .font(.move(.headline))
+                .foregroundStyle(game.result == .loss ? Theme.failure : game.result == .win ? Theme.accent : Theme.pencil)
+                .frame(width: 18)
                 .accessibilityLabel(game.result.word)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(hasStory ? GameHeadline.sentence(game) : title)
+                    .font(.note(.body, .medium))
+                    .foregroundStyle(Theme.ink)
                 HStack(spacing: 6) {
-                    Text(game.opponent.username)
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if let r = game.opponent.rating {
-                        Text(verbatim: "\(r)").font(.subheadline).foregroundStyle(.secondary)
-                    }
+                    SideDot(color: game.userColor, size: 10)
+                    Text(detail).lineLimit(1)
                 }
-                HStack(spacing: 6) {
-                    Image(systemName: game.timeClassSymbol).font(.caption2)
-                    Text("\(game.timeClassLabel) · \(game.endTime.formatted(.relative(presentation: .named)))")
-                        .lineLimit(1)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.footnote)
+                .foregroundStyle(Theme.pencil)
             }
+            .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            if let acc = game.userAccuracy {
-                VStack(spacing: 0) {
-                    Text("\(Int(acc.rounded()))")
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(Theme.accent)
-                    Text("acc").font(.caption2).foregroundStyle(.secondary)
-                }
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil)
         }
         .card()
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if game.source == .sparring { return "Free game" }
+        return "Against \(game.opponent.username)"
+    }
+
+    /// A game without a slip has nothing to tell, so it goes by its opponent.
+    private var hasStory: Bool { game.analysis?.keyMoments.isEmpty == false }
+
+    private var detail: String {
+        let who = !hasStory ? "" : game.source == .sparring ? "Free game" : game.opponent.username
+        let person = [who, game.opponent.rating.map(String.init) ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
+        return [game.analysis != nil && !hasStory ? "No big mistakes" : "", person, game.timeClassLabel, game.endTime.formatted(.relative(presentation: .named))]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -192,19 +223,12 @@ private struct UsernameCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "person.crop.circle.badge.plus")
-                    .font(.title3)
-                    .foregroundStyle(Theme.accent)
-                Text("Import your chess.com games").font(.headline)
-            }
+            Text("Bring in your chess.com games").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
             HStack(spacing: 8) {
                 ChessComUsernameField(text: $name, onSubmit: save)
                     .focused($focused)
                 Button("Save", action: save)
-                    .font(.subheadline.bold())
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
+                    .buttonStyle(SmallButtonStyle(filled: true))
                     .disabled(ChessComProfile.username(from: name) == nil)
             }
             ChessComHelp()
@@ -256,7 +280,7 @@ struct PasteImportSheet: View {
                     }
                 }
                 .frame(minHeight: 120)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
 
                 if let error {
                     Label(error, systemImage: "exclamationmark.circle")
@@ -275,7 +299,7 @@ struct PasteImportSheet: View {
                     .tint(Theme.accent)
 
                     Button(action: submit) {
-                        if working { ProgressView().tint(.white) } else { Text("Import") }
+                        if working { ProgressView().tint(Theme.pencil) } else { Text("Import") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -283,7 +307,7 @@ struct PasteImportSheet: View {
                 Spacer(minLength: 0)
             }
             .padding(16)
-            .background(Color(.systemGroupedBackground))
+            .background(Theme.page)
             .navigationTitle("Import a game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

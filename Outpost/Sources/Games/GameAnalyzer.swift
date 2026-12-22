@@ -70,16 +70,19 @@ final class GameAnalyzer: ObservableObject {
     }
 
     /// `fromPly`: where the user took over; earlier moves are graded but never become key moments.
+    /// `gate` is awaited before each position, so background work can step aside.
     static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
                         level: AnalysisLevel = .balanced,
+                        gate: (@MainActor () async -> Void)? = nil,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
         await analyze(moves: moves, positions: positions, userColor: userColor, fromPly: fromPly,
-                      depth: level.depth, maxMillis: level.maxMillisPerMove, progress: progress)
+                      depth: level.depth, maxMillis: level.maxMillisPerMove, gate: gate, progress: progress)
     }
 
     static func analyze(moves: [Move], positions: [Position], userColor: PieceColor, fromPly: Int = 0,
                         depth: Int = GameAnalyzer.depth,
                         maxMillis: Int = AnalysisLevel.balanced.maxMillisPerMove,
+                        gate: (@MainActor () async -> Void)? = nil,
                         progress: @MainActor (Double) -> Void) async -> GameAnalysis? {
         let engine = StockfishService.shared
         let n = positions.count
@@ -91,6 +94,7 @@ final class GameAnalyzer: ObservableObject {
         var misses = 0
 
         for i in 0..<n {
+            await gate?()
             if Task.isCancelled { return nil }
             let pos = positions[i]
             if pos.isCheckmate {

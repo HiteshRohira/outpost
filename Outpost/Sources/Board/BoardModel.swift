@@ -4,6 +4,8 @@ struct BoardArrow: Hashable {
     let from: Square
     let to: Square
     var color: Color = Theme.hint
+    /// 0...1: how strongly it's drawn, e.g. how often people play it.
+    var strength: Double = 1
 }
 
 extension Position {

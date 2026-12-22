@@ -61,6 +61,11 @@ struct ChessGame: Codable, Hashable, Identifiable {
     var courseLevel: Int? = nil
     /// Set when the game was picked up from an earlier position: the first half-move played this time.
     var fromPly: Int? = nil
+    /// Set when you asked for a hint or took a move back during an opening round.
+    var helped: Bool? = nil
+
+    /// An opening round: the first twelve moves of a game, usually without a result.
+    var isRound: Bool { course != nil && fromPly == nil && (result == .unknown || (parsed?.moves.count ?? 0) <= OpeningDebrief.roundPly) }
 
     var user: GamePlayer { userColor == .white ? white : black }
     var opponent: GamePlayer { userColor == .white ? black : white }
@@ -208,11 +213,10 @@ enum MoveClass: String, Codable {
 
     var color: Color {
         switch self {
-        case .best: Theme.accent
+        case .best: Theme.hint
         case .good: Color.secondary
         case .inaccuracy: Theme.gold
-        case .mistake: Theme.warning
-        case .blunder: Theme.failure
+        case .mistake, .blunder: Theme.failure
         }
     }
 
@@ -329,6 +333,7 @@ extension ChessGame {
         course = try? c.decodeIfPresent(String.self, forKey: .course)
         courseLevel = try? c.decodeIfPresent(Int.self, forKey: .courseLevel)
         fromPly = try? c.decodeIfPresent(Int.self, forKey: .fromPly)
+        helped = try? c.decodeIfPresent(Bool.self, forKey: .helped)
     }
 }
 

@@ -69,16 +69,7 @@ struct RulesLessonView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 34, height: 34)
-                        .background(Color(.tertiarySystemFill), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .buttonStyle(.plain)
-            .accessibilityLabel("Close")
+                CloseButton(action: onClose)
                 ProgressCapsule(value: Double(step + 1), total: Double(drills.count + 2))
             }
             .padding(.horizontal, 16)
@@ -100,20 +91,21 @@ struct RulesLessonView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .background(Theme.page.ignoresSafeArea())
+        .onAppear { if step == 0, let saved = store.state.lessonSteps[unit.id], (0...drills.count).contains(saved) { step = saved } }
     }
 
     private func advance() {
         guard Date().timeIntervalSince(lastAdvance) > 0.5, step <= drills.count else { return }
         lastAdvance = Date()
         Haptics.tap()
-        if step == drills.count { store.completeLesson(unit) }
+        if step == drills.count { store.completeLesson(unit) } else { store.saveLessonStep(step + 1, for: unit) }
         withAnimation(.smooth(duration: 0.35)) { step += 1 }
     }
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(unit.cards[0].title).font(.system(.title2, design: .rounded).bold()).padding(.top, 18)
+            Text(unit.cards[0].title).font(.system(.title2, design: .serif).bold()).padding(.top, 18)
             Text(unit.cards[0].body).fixedSize(horizontal: false, vertical: true)
             Text(unit.cards[1].body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             MiniBoard(position: .start).frame(maxWidth: 330).frame(maxWidth: .infinity)
@@ -127,9 +119,7 @@ struct RulesLessonView: View {
     private var finished: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 76)).foregroundStyle(Theme.accent)
-                .symbolEffect(.bounce, value: step)
-            Text("You know the rules").font(.system(.title, design: .rounded).bold())
+            Text("You know the rules").font(.system(.title, design: .serif).bold())
             if store.nextUnit?.id == "mateIn1" { Text("Next: your first checkmates.").foregroundStyle(.secondary) }
             Spacer()
             VStack(spacing: 10) {
@@ -156,7 +146,7 @@ struct DrillView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(drill.title).font(.system(.title2, design: .rounded).bold()).padding(.top, 14)
+            Text(drill.title).font(.system(.title2, design: .serif).bold()).padding(.top, 14)
             Text(complete ? drill.done : drill.instruction)
                 .font(.body.weight(.medium))
                 .foregroundStyle(complete ? Theme.accent : .primary)
@@ -179,7 +169,6 @@ struct DrillView: View {
             Button("Continue", action: onNext)
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!complete)
-                .opacity(complete ? 1 : 0.45)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)

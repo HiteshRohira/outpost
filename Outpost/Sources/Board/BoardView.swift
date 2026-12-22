@@ -18,14 +18,17 @@ struct BoardView: View {
     @State private var pressStart: Square?
     @State private var wasSelected = false
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
-            let size = min(geo.size.width, geo.size.height)
+            // Coordinates get their own margin on the left and below, so they never hide behind a piece.
+            let full = min(geo.size.width, geo.size.height)
+            let margin: CGFloat = showCoordinates ? 14 : 0
+            let size = full - margin
             let sq = size / 8
             ZStack(alignment: .topLeading) {
                 squaresLayer(sq: sq)
-                if showCoordinates { coordinates(sq: sq) }
                 markersLayer(sq: sq)
                 piecesLayer(sq: sq)
                 starsLayer(sq: sq)
@@ -45,17 +48,23 @@ struct BoardView: View {
                 }
             }
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
             .contentShape(Rectangle())
             .gesture(boardGesture(sq: sq))
             .onChange(of: model.interactive) { _, on in
                 if !on { dragFrom = nil; dragLocation = nil; pressStart = nil }
             }
             .modifier(ShakeEffect(animatableData: CGFloat(model.shakeCount)))
+            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.black.opacity(0.18), lineWidth: 0.5).allowsHitTesting(false))
+            .padding(.leading, margin)
+            .padding(.bottom, margin)
+            .overlay(alignment: .topLeading) { if showCoordinates { coordinates(sq: sq, margin: margin) } }
+            .frame(width: full, height: full)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
         .onAppear {
+            guard !reduceMotion else { pulse = true; return }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
         }
         .accessibilityElement(children: .ignore)
@@ -117,27 +126,17 @@ struct BoardView: View {
         }
     }
 
-    private func coordinates(sq: CGFloat) -> some View {
-        let font = Font.system(size: max(8, sq * 0.2), weight: .semibold, design: .rounded)
-        let light = appearance.board.lightColor, dark = appearance.board.darkColor
-        return ZStack(alignment: .topLeading) {
-            ForEach(0..<8, id: \.self) { col in
-                let file = model.orientation == .white ? col : 7 - col
-                let s = Square(file: file, rank: model.orientation == .white ? 0 : 7)!
-                Text(s.fileName)
-                    .font(font)
-                    .foregroundStyle(s.isLight ? dark : light)
-                    .position(x: CGFloat(col) * sq + sq - sq * 0.13, y: 8 * sq - sq * 0.15)
-            }
-            ForEach(0..<8, id: \.self) { row in
-                let rank = model.orientation == .white ? 7 - row : row
-                let s = Square(file: model.orientation == .white ? 0 : 7, rank: rank)!
-                Text("\(rank + 1)")
-                    .font(font)
-                    .foregroundStyle(s.isLight ? dark : light)
-                    .position(x: sq * 0.12, y: CGFloat(row) * sq + sq * 0.16)
+    private func coordinates(sq: CGFloat, margin: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(0..<8, id: \.self) { i in
+                Text(Square(file: model.orientation == .white ? i : 7 - i, rank: 0)!.fileName)
+                    .position(x: margin + (CGFloat(i) + 0.5) * sq, y: 8 * sq + margin * 0.55)
+                Text("\(model.orientation == .white ? 8 - i : i + 1)")
+                    .position(x: margin * 0.4, y: (CGFloat(i) + 0.5) * sq)
             }
         }
+        .font(.system(size: 10, weight: .medium, design: .serif))
+        .foregroundStyle(Theme.pencil)
         .allowsHitTesting(false)
     }
 
@@ -207,20 +206,24 @@ struct BoardView: View {
                 let dx = p2.x - p1.x, dy = p2.y - p1.y
                 let len = max(1, sqrt(dx * dx + dy * dy))
                 let ux = dx / len, uy = dy / len
-                let head = sq * 0.42, width = sq * 0.16
+                let head = sq * 0.38, width = sq * 0.13
                 let start = CGPoint(x: p1.x + ux * sq * 0.18, y: p1.y + uy * sq * 0.18)
                 let end = CGPoint(x: p2.x - ux * sq * 0.12, y: p2.y - uy * sq * 0.12)
                 let base = CGPoint(x: end.x - ux * head, y: end.y - uy * head)
                 var shaft = Path()
                 shaft.move(to: start)
                 shaft.addLine(to: base)
-                ctx.stroke(shaft, with: .color(a.color.opacity(0.85)), style: StrokeStyle(lineWidth: width, lineCap: .round))
                 var tri = Path()
                 tri.move(to: end)
                 tri.addLine(to: CGPoint(x: base.x - uy * head * 0.62, y: base.y + ux * head * 0.62))
                 tri.addLine(to: CGPoint(x: base.x + uy * head * 0.62, y: base.y - ux * head * 0.62))
                 tri.closeSubpath()
-                ctx.fill(tri, with: .color(a.color.opacity(0.85)))
+                // A pale outline keeps the arrow readable over any square or piece.
+                let pale = GraphicsContext.Shading.color(Color(red: 0.98, green: 0.96, blue: 0.91).opacity(0.9 * a.strength))
+                ctx.stroke(shaft, with: pale, style: StrokeStyle(lineWidth: width + sq * 0.09, lineCap: .round))
+                ctx.stroke(tri, with: pale, style: StrokeStyle(lineWidth: sq * 0.09, lineJoin: .round))
+                ctx.stroke(shaft, with: .color(a.color.opacity(a.strength)), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                ctx.fill(tri, with: .color(a.color.opacity(a.strength)))
             }
         }
     }

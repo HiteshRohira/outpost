@@ -10,6 +10,8 @@ enum SessionSource {
     case testOut(Unit)
 
     static let mixTitle = "Daily mix"
+    /// The moves you just got wrong. Ends without a summary, straight back to the game.
+    static let fixTitle = "Fix"
 }
 
 struct SessionResult: Identifiable {
@@ -47,7 +49,7 @@ struct PuzzleSessionView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground).ignoresSafeArea()
+            Theme.page.ignoresSafeArea()
             if showSummary {
                 SessionSummaryView(source: source, results: results, startRating: startRating,
                                    startLevels: startLevels, onDone: onClose, onMore: keepGoing, onNext: onNext)
@@ -141,6 +143,7 @@ struct PuzzleSessionView: View {
         case .list(_, SessionSource.mixTitle) where results.count == total: store.markPlan(.fresh)
         default: break
         }
+        if case .list(_, SessionSource.fixTitle) = source { onClose(); return }
         if case .testOut(let unit) = source {
             store.applyTestOut(unit, allClean: results.count == 3 && results.allSatisfy { $0.score == .clean })
         }
@@ -169,6 +172,7 @@ struct PuzzleSessionView: View {
 
 // MARK: - One puzzle on screen
 
+/// Whose move it is above the board, the question or the explanation below it.
 struct PuzzleScreen: View {
     @ObservedObject var controller: PuzzleController
     let item: MixItem
@@ -176,208 +180,196 @@ struct PuzzleScreen: View {
     let total: Int
     let outcome: ResultOutcome?
     var showTopBar = true
+    /// What to do here, when there's more to say than whose move it is.
+    var task: String?
+    /// Small text opposite the side to move. Says where the puzzle is from unless something else is given.
+    var corner: String?
     var nextTitle: String?
     var onNext: () -> Void
     var onClose: () -> Void
 
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var games: GamesStore
     @State private var difficulty: Difficulty = .medium
 
     var body: some View {
         VStack(spacing: 0) {
             if showTopBar {
-                topBar
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                HStack(spacing: 10) {
+                    CloseButton(action: onClose)
+                    ProgressCapsule(value: Double(position + (controller.phase == .solved ? 1 : 0)), total: Double(max(total, 1)))
+                    Text("\(position + 1) of \(total)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.pencil)
+                }
+                .padding(.horizontal, 12)
+                .padding(.trailing, 4)
+                .padding(.top, 4)
             }
-            promptRow
+            sideRow
                 .padding(.horizontal, 16)
-                .frame(minHeight: 74)
+                .frame(minHeight: 44)
             BoardView(model: controller.board, showCoordinates: store.state.settings.showCoordinates)
-                .padding(.horizontal, 6)
-            Spacer(minLength: 12)
-            bottomArea
+                .padding(.trailing, 8).padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
+                .layoutPriority(1)
+            ScrollView {
+                margin
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            buttons
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
         }
+        .animation(.smooth(duration: 0.25), value: controller.phase)
+        .animation(.smooth(duration: 0.25), value: controller.hintLevel)
+        .animation(.easeInOut(duration: 0.2), value: controller.feedback)
         .onAppear {
             difficulty = store.difficulty(of: item.puzzle, context: item.context)
             controller.start()
         }
     }
 
-    private var topBar: some View {
-        HStack(spacing: 12) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-                    .background(Color(.tertiarySystemFill), in: Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close")
-            ProgressCapsule(value: Double(position + (controller.phase == .solved ? 1 : 0)), total: Double(max(total, 1)))
-            if !item.context.isFromUserGame {
-                Chip(text: difficulty.rawValue, color: difficulty.color)
-            }
-        }
-    }
-
     private var isGuided: Bool { if case .guided = item.context { return true }; return false }
     private var isOpeningPractice: Bool { if case .openingPractice = item.context { return true }; return false }
+    private var unit: Unit? { item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit }
 
-    private var sideText: String { controller.solverColor == .white ? "White to move" : "Black to move" }
+    // MARK: Above the board
 
-    private var statusText: String {
-        if controller.checking { return "Checking…" }
-        guard controller.phase == .solved else { return sideText }
-        if controller.board.position.isCheckmate { return "Checkmate" }
-        return controller.engineChoice != nil ? "Also good" : "Solved"
+    /// Stays put the whole time, so you can always check whose move it is.
+    private var sideRow: some View {
+        HStack(spacing: 9) {
+            SideDot(color: controller.solverColor)
+            Text("\(controller.solverColor.name) to move").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            if let origin { Text(origin).font(.subheadline).foregroundStyle(Theme.pencil).lineLimit(1) }
+        }
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var promptRow: some View {
-        HStack(alignment: .center, spacing: 10) {
-            if let coach = controller.coachText, controller.phase != .solved {
-                CoachBubble(text: coach)
-                    .transition(.asymmetric(insertion: .scale(scale: 0.9, anchor: .leading).combined(with: .opacity), removal: .opacity))
-                    .id(controller.hintLevel)
-            } else {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(controller.solverColor == .white ? Color.white : Color.black)
-                        .overlay(Circle().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
-                        .frame(width: 14, height: 14)
-                    Text(statusText)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(controller.phase == .solved ? Theme.success : .primary)
-                        .contentTransition(.opacity)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if controller.checking {
-                        ProgressView().controlSize(.small)
-                    } else if controller.phase == .solved, controller.engineChoice != nil {
-                        Text("· Arrow: Stockfish's pick")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    if !item.context.themeHidden, controller.phase != .solved, let u = item.context.unitId.flatMap({ Curriculum.unit($0) }) ?? item.puzzle.unit, !isGuided {
-                        Text("· \(u.title)").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if item.context == .personal {
-                        Label("Your game", systemImage: "person.crop.circle").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    } else if case .openingPractice(let openingName) = item.context, controller.phase != .solved {
-                        Text("· \(openingName)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+    private var origin: String? {
+        if let corner { return corner }
+        switch item.context {
+        case .personal: return "From your game"
+        case .openingPractice(let name): return name
+        case .practice, .testOut: return difficulty.rawValue
+        default: return nil
+        }
+    }
+
+    // MARK: Below the board
+
+    @ViewBuilder private var margin: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if controller.phase == .solved {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(resultTitle).font(.note(.title3, .semibold))
+                        .foregroundStyle(controller.score == .failed ? Theme.failure : Theme.accent)
                     Spacer()
+                    if let d = outcome?.ratingDelta, abs(d) >= 0.5 {
+                        Text(String(format: "%+d", Int(d.rounded()))).font(.subheadline.monospacedDigit())
+                            .foregroundStyle(d >= 0 ? Theme.accent : Theme.failure)
+                            .accessibilityLabel("Rating \(Int(d.rounded()))")
+                    }
                 }
-                .transition(.opacity)
+                Text(why).font(.note(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                if controller.score != .clean, !isGuided, !isOpeningPractice {
+                    Text("It'll come back for another try.").font(.subheadline).foregroundStyle(Theme.pencil)
+                }
+            } else {
+                if controller.checking {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking that one…").font(.note(.body)).foregroundStyle(Theme.pencil) }
+                } else if controller.feedback == .wrong {
+                    Text("Not that one.").font(.note(.title3, .semibold)).foregroundStyle(Theme.failure)
+                } else if controller.feedback == .correct {
+                    Text("Yes. And now?").font(.note(.title3, .semibold)).foregroundStyle(Theme.accent)
+                } else if controller.coachText == nil {
+                    Text(task ?? question).font(.note(.title3)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+                if let coach = controller.coachText { CoachBubble(text: coach).id(controller.hintLevel) }
             }
         }
-        .animation(.spring(duration: 0.3), value: controller.hintLevel)
-        .animation(.spring(duration: 0.3), value: controller.phase)
     }
 
-    @ViewBuilder private var bottomArea: some View {
-        VStack(spacing: 12) {
-            if controller.phase == .solved {
-                SolvedCard(score: controller.score, outcome: outcome, counts: !isGuided && !isOpeningPractice, revealUnit: item.context.themeHidden ? (item.context.unitId.flatMap { Curriculum.unit($0) } ?? item.puzzle.unit) : nil)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                Button(nextTitle ?? (position + 1 >= total ? "Finish" : "Next"), action: onNext)
-                    .buttonStyle(PrimaryButtonStyle())
-                    .transition(.opacity)
-            } else {
-                HStack(spacing: 10) {
-                    if controller.feedback == .wrong {
-                        Label("Not that. Try again.", systemImage: "arrow.uturn.backward")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.failure)
-                            .transition(.opacity)
-                    } else if controller.feedback == .correct {
-                        Label("Good. Keep going.", systemImage: "checkmark")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.success)
-                            .transition(.opacity)
-                    }
-                    Spacer()
-                }
-                .frame(height: 22)
-                if controller.hintLevel < 4 {
-                HStack(spacing: 10) {
-                    Button { controller.advanceHint() } label: {
-                        Label(hintTitle, systemImage: "lightbulb")
-                    }
+    private var question: String {
+        guard item.context == .personal else { return "Find the best move." }
+        guard let played = games.played(in: item.puzzle.id), let p = item.puzzle.startPosition, p.isLegal(played)
+        else { return "What's the best move here?" }
+        return "You played \(p.san(played)) here. What was better?"
+    }
+
+    private var resultTitle: String {
+        switch controller.score {
+        case .clean: controller.engineChoice == nil ? "That's it." : "Just as good."
+        case .assisted: "Solved with a hint."
+        case .failed: "Solved after a miss."
+        }
+    }
+
+    /// Why the answer works.
+    private var why: String {
+        var out: [String] = []
+        if let e = controller.engineChoice, let p = item.puzzle.startPosition {
+            out.append("Stockfish would play \(p.san(e)), but your move is about as strong.")
+        }
+        if let moment = games.moment(for: item.puzzle.id) {
+            out.append(moment.why)
+            if let r = moment.refutation { out.append(r) }
+        } else if item.context == .personal || isOpeningPractice {
+            if controller.engineChoice == nil, let p = item.puzzle.startPosition, let m = Move(uci: item.puzzle.moves[item.puzzle.firstSolverPly]) {
+                out.append("\(p.san(m)) keeps your opening on track.")
+            }
+        } else {
+            out.append(MoveDescriber.explain(item.puzzle))
+            if item.context.themeHidden || controller.score != .clean, let unit { out.append(item.context.themeHidden ? "The idea: \(unit.title.lowercased())." : unit.keyIdea) }
+        }
+        return out.joined(separator: " ")
+    }
+
+    // MARK: Buttons
+
+    @ViewBuilder private var buttons: some View {
+        if controller.phase == .solved {
+            Button(nextTitle ?? (position + 1 >= total ? "Finish" : "Next"), action: onNext).buttonStyle(PrimaryButtonStyle())
+        } else {
+            HStack(spacing: 10) {
+                Button(hintTitle, systemImage: "lightbulb") { controller.advanceHint() }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(!controller.canHint)
-                    if controller.hintLevel >= 1, controller.hintLevel < 3 {
-                        Button("Just tell me") { controller.showMove() }
-                            .disabled(!controller.canHint)
-                            .buttonStyle(SecondaryButtonStyle())
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                }
-                .transition(.opacity)
-                } else {
-                    Color.clear.frame(height: 50)
+                if controller.hintLevel >= 1, controller.hintLevel < 3 {
+                    Button("Show the move") { controller.showMove() }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(!controller.canHint)
                 }
             }
         }
-        .frame(minHeight: 130, alignment: .bottom)
-        .animation(.spring(duration: 0.35), value: controller.phase)
-        .animation(.easeInOut(duration: 0.2), value: controller.feedback)
-        .animation(.spring(duration: 0.3), value: controller.hintLevel)
     }
 
     private var hintTitle: String {
         switch controller.hintLevel {
         case 0: "Hint"
-        case 1, 2: "Narrow it down"
-        case 3: "Show move"
-        default: "Hint used"
+        case 1, 2: "Another hint"
+        case 3: "Show the move"
+        default: "Play the arrow"
         }
     }
 }
 
-struct SolvedCard: View {
-    let score: SolveScore
-    let outcome: ResultOutcome?
-    var counts = true
-    var revealUnit: Unit?
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: score == .clean ? "checkmark.circle.fill" : "checkmark.circle")
-                .font(.system(size: 34))
-                .foregroundStyle(score == .clean ? Theme.success : Theme.warning)
-                .symbolEffect(.bounce, value: score == .clean)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                if let revealUnit {
-                    Text(revealUnit.title).font(.subheadline).foregroundStyle(.secondary)
-                } else if score != .clean && counts {
-                    Text("It'll come back for review.").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if let d = outcome?.ratingDelta, abs(d) >= 0.5 {
-                Text(String(format: "%+d", Int(d.rounded())))
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(d >= 0 ? Theme.success : Theme.failure)
-            }
-        }
-        .card()
+extension GamesStore {
+    /// The game and half-move behind a puzzle from one of your games. Ids are `game-<gameId>-<ply>`.
+    private func source(of puzzleId: String) -> (game: ChessGame, ply: Int)? {
+        guard puzzleId.hasPrefix("game-"), let dash = puzzleId.lastIndex(of: "-"), let ply = Int(puzzleId[puzzleId.index(after: dash)...]) else { return nil }
+        return game(String(puzzleId[puzzleId.index(puzzleId.startIndex, offsetBy: 5)..<dash])).map { ($0, ply) }
     }
 
-    private var title: String {
-        switch score {
-        case .clean: "Solved"
-        case .assisted: "Solved with a hint"
-        case .failed: "Solved after a miss"
-        }
+    /// The analyzed moment behind a puzzle.
+    func moment(for puzzleId: String) -> KeyMoment? {
+        source(of: puzzleId).flatMap { s in s.game.analysis?.keyMoments.first { $0.ply == s.ply } }
+    }
+
+    /// What you played there.
+    func played(in puzzleId: String) -> Move? {
+        guard let s = source(of: puzzleId), let moves = s.game.parsed?.moves, moves.indices.contains(s.ply) else { return nil }
+        return moves[s.ply]
     }
 }
 
@@ -393,8 +385,6 @@ struct SessionSummaryView: View {
     var onNext: ((LearnFlow) -> Void)?
 
     @EnvironmentObject private var store: Store
-    @State private var appeared = false
-
     private var clean: Int { results.filter { $0.score == .clean }.count }
 
     private var changedUnits: [(Unit, Int, Int)] {
@@ -406,61 +396,55 @@ struct SessionSummaryView: View {
     }
 
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            ZStack {
-                Circle().stroke(Color(.tertiarySystemFill), lineWidth: 12)
-                Circle()
-                    .trim(from: 0, to: appeared ? CGFloat(clean) / CGFloat(max(results.count, 1)) : 0)
-                    .stroke(Theme.success, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 2) {
-                    Text("\(clean)/\(results.count)").font(.system(size: 40, weight: .bold, design: .rounded))
-                    Text("clean").font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 170, height: 170)
-
-            Text(headline).font(.title2.bold()).multilineTextAlignment(.center)
-
-            VStack(spacing: 10) {
-                let delta = store.state.rating - startRating
-                if abs(delta) >= 1, results.contains(where: { !$0.context.isFromUserGame }) {
-                    statRow(symbol: "chart.line.uptrend.xyaxis", text: "Puzzle rating", value: "\(Int(store.state.rating.rounded()))", detail: String(format: "%+d", Int(delta.rounded())), good: delta >= 0)
-                }
-                ForEach(changedUnits, id: \.0.id) { u, before, after in
-                    HStack {
-                        Image(systemName: u.symbol).frame(width: 26).foregroundStyle(Theme.accent)
-                        Text(u.title).font(.subheadline.weight(.medium))
-                        Spacer()
-                        LevelDots(level: after, size: 8)
-                        Text(after > before ? Curriculum.levelNames[after] : "Weak spot")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(after > before ? Theme.accent : Theme.warning)
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(headline).font(.note(.largeTitle, .semibold)).foregroundStyle(Theme.ink).padding(.top, 48)
+                    if !results.isEmpty {
+                        Text("\(clean) of \(results.count) right the first time.").font(.note(.title3)).foregroundStyle(Theme.pencil)
+                        HStack(spacing: 8) {
+                            ForEach(results) { r in RoundMark(kind: r.score == .clean ? .good : r.score == .assisted ? .helped : .slip, size: 18) }
+                        }
+                        .accessibilityHidden(true)
                     }
-                    .card()
+                    if let left { Text(left).font(.note(.body)).foregroundStyle(Theme.ink) }
+                    VStack(spacing: 0) {
+                        let delta = store.state.rating - startRating
+                        if abs(delta) >= 1, results.contains(where: { !$0.context.isFromUserGame }) {
+                            statRow(text: "Puzzle rating", value: "\(Int(store.state.rating.rounded()))", detail: String(format: "%+d", Int(delta.rounded())), good: delta >= 0)
+                        }
+                        ForEach(changedUnits, id: \.0.id) { u, before, after in
+                            HStack {
+                                Text(u.title).font(.note(.body))
+                                Spacer()
+                                LevelDots(level: after, size: 8)
+                                Text(after > before ? Curriculum.levelNames[after] : "Slipped")
+                                    .font(.subheadline)
+                                    .foregroundStyle(after > before ? Theme.accent : Theme.failure)
+                            }
+                            .card()
+                        }
+                    }
+                    if case .testOut(let u) = source {
+                        Text(store.progress(u).level >= 3 ? "That counts as knowing it. On to the next one."
+                             : clean < results.count ? "Skipping a unit takes 3 first-try solves, so it ends at the first miss." : "Skipping a unit takes 3 first-try solves.")
+                            .font(.subheadline).foregroundStyle(Theme.pencil)
+                    }
                 }
-                if case .testOut(let u) = source {
-                    let passed = store.progress(u).level >= 3
-                    Text(passed ? "Tested out. Next unit unlocked." : (clean < results.count ? "Testing out takes 3 first-try solves, so it ends at the first miss." : "Testing out takes 3 first-try solves."))
-                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 16)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 12)
-
-            Spacer()
-            VStack(spacing: 10) {
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 6) {
                 if let onNext, let next = store.nextStep(after: source) {
-                    Button(next.title) { onNext(next.flow) }.buttonStyle(PrimaryButtonStyle())
-                    Button("Done", action: onDone).buttonStyle(SecondaryButtonStyle())
+                    Button("Done", action: onDone).buttonStyle(PrimaryButtonStyle())
+                    Button(next.title) { onNext(next.flow) }.buttonStyle(QuietButtonStyle())
                 } else if case .practice(let u, _) = source {
                     if let left = Mastery.towardSolid(store.progress(u)) {
-                        Text(left).font(.subheadline).foregroundStyle(.secondary)
+                        Text(left + ".").font(.subheadline).foregroundStyle(Theme.pencil).padding(.bottom, 4)
                     }
                     Button("Keep going", action: onMore).buttonStyle(PrimaryButtonStyle())
-                    Button("Done", action: onDone).buttonStyle(SecondaryButtonStyle())
+                    Button("Done", action: onDone).buttonStyle(QuietButtonStyle())
                 } else {
                     Button("Done", action: onDone).buttonStyle(PrimaryButtonStyle())
                 }
@@ -468,28 +452,42 @@ struct SessionSummaryView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
         }
-        .onAppear {
-            withAnimation(.spring(duration: 0.9).delay(0.15)) { appeared = true }
-            if changedUnits.contains(where: { $0.2 > $0.1 }) { Haptics.success() }
+        .onAppear { if changedUnits.contains(where: { $0.2 > $0.1 }) { Haptics.success() } }
+    }
+
+    private var total: Int {
+        switch source {
+        case .practice(_, let count): count
+        case .list(let items, _): items.count
+        case .testOut: 3
         }
+    }
+
+    private var isMix: Bool { if case .list(_, SessionSource.mixTitle) = source { return true }; return false }
+
+    /// What's still open today, when you stopped partway through the mix.
+    private var left: String? {
+        let n = Store.mixGoal - store.mixDoneToday
+        guard isMix, n > 0 else { return nil }
+        return "\(n) left today. They'll be on Today when you want them."
     }
 
     private var headline: String {
         let r = Double(clean) / Double(max(results.count, 1))
-        if results.isEmpty { return "Session ended" }
-        if case .testOut(let u) = source, store.progress(u).level < 3 { return "Not yet" }
+        if case .testOut(let u) = source { return store.progress(u).level >= 3 ? "You know this" : "Not yet" }
+        // Stopping early is fine, but it isn't something to cheer about.
+        if results.count < total { return "Stopped at \(results.count) of \(total)" }
         if r >= 0.9 { return "Sharp work" }
         if r >= 0.7 { return "Solid session" }
         return "Good practice"
     }
 
-    private func statRow(symbol: String, text: String, value: String, detail: String, good: Bool) -> some View {
+    private func statRow(text: String, value: String, detail: String, good: Bool) -> some View {
         HStack {
-            Image(systemName: symbol).frame(width: 26).foregroundStyle(Theme.accent)
-            Text(text).font(.subheadline.weight(.medium))
+            Text(text).font(.note(.body))
             Spacer()
-            Text(value).font(.headline.monospacedDigit())
-            Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(good ? Theme.success : Theme.failure)
+            Text(verbatim: value).font(.headline.monospacedDigit())
+            Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(good ? Theme.accent : Theme.failure)
         }
         .card()
     }
