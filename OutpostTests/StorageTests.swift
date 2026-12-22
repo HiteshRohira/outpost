@@ -67,6 +67,18 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(GamesStore(directory: dir).games.map(\.id), ["g1"])
     }
 
+    /// Tests run inside the app, so one that saved would replace the real games.
+    func testInMemoryStoresNeverTouchTheDisk() async throws {
+        let dir = try Fixtures.temporaryFolder()
+        let games = GamesStore(inMemory: true, directory: dir), store = Store(inMemory: true, directory: dir)
+        games.addLocalGame(Fixtures.game())
+        games.flush()
+        store.state.rating = 1
+        store.flush()
+        try await Task.sleep(for: .milliseconds(900))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), [])
+    }
+
     func testAFinishedGameIsNoLongerOfferedAsUnfinished() throws {
         let name = "sparring-tests-\(UUID().uuidString)", defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }

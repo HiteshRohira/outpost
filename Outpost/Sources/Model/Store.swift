@@ -115,9 +115,12 @@ final class Store: ObservableObject {
     private let url: URL
     /// False while the saved file exists but can't be opened, so a fresh state never replaces it.
     private(set) var canSave = true
+    /// For tests: never reads or writes a file.
+    private let inMemory: Bool
     var now: () -> Date = Date.init
 
     init(inMemory: Bool = false, directory: URL? = nil) {
+        self.inMemory = inMemory
         let dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent("state.json")
@@ -142,13 +145,13 @@ final class Store: ObservableObject {
 
     /// Tries again if the saved file couldn't be opened at launch (e.g. before the first unlock).
     func reloadIfNeeded() {
-        if !canSave { load() }
+        if !canSave, !inMemory { load() }
     }
 
     private static let saveQueue = DispatchQueue(label: "outpost.state-save")
 
     private func save(_ s: AppState) {
-        guard canSave else { return }
+        guard canSave, !inMemory else { return }
         let url = url
         // Serial queue: saves land in order, never an older snapshot over a newer one.
         Self.saveQueue.async {
@@ -158,7 +161,7 @@ final class Store: ObservableObject {
 
     /// Writes synchronously (called when the app goes to the background).
     func flush() {
-        guard canSave else { return }
+        guard canSave, !inMemory else { return }
         let s = state, url = url
         Self.saveQueue.sync {
             if let data = try? JSONEncoder().encode(s) { try? data.write(to: url, options: .atomic) }
