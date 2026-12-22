@@ -58,7 +58,7 @@ struct RoundMark: View {
 
     var body: some View {
         ZStack {
-            Circle().strokeBorder(kind == .slip ? Theme.failure : kind == .empty ? Theme.line : kind == .chosen ? Theme.accent : Theme.success, lineWidth: 1.5)
+            Circle().strokeBorder(kind == .slip ? Theme.failure : kind == .empty ? Theme.quiet.opacity(0.6) : kind == .chosen ? Theme.accent : Theme.success, lineWidth: 1.5)
             switch kind {
             case .good: Circle().fill(Theme.success)
             case .chosen: Circle().fill(Theme.accent)
