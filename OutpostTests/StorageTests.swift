@@ -133,4 +133,17 @@ final class StorageTests: XCTestCase {
         XCTAssertTrue(old.settings.autoPractice)
         XCTAssertTrue(Settings().autoPractice)
     }
+
+    /// Settings saved before the switch existed stay dark, and turning light mode on lasts.
+    func testDarkUnlessLightModeIsTurnedOn() throws {
+        let old = try JSONDecoder().decode(AppState.self, from: Data(#"{"onboarded":true,"settings":{"username":"x"}}"#.utf8))
+        XCTAssertFalse(old.settings.lightMode)
+        XCTAssertFalse(Settings().lightMode)
+
+        let dir = try Fixtures.temporaryFolder()
+        let store = Store(directory: dir)
+        store.state.settings.lightMode = true
+        store.flush()
+        XCTAssertTrue(Store(directory: dir).state.settings.lightMode)
+    }
 }
