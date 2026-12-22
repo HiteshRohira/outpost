@@ -158,10 +158,10 @@ struct UnitIcon: View {
     var body: some View {
         ZStack {
             Circle().fill(state == .next ? Theme.accent : Theme.page)
-            Circle().strokeBorder(state == .available ? Theme.line : Theme.accent, lineWidth: 1.5)
+            Circle().strokeBorder(state == .available ? Theme.line : state == .done ? Theme.success : Theme.accent, lineWidth: 1.5)
             Image(systemName: state == .done ? "checkmark" : unit.symbol)
                 .font(.system(size: size * 0.38, weight: .medium))
-                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.accent : Theme.quiet)
+                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.success : Theme.quiet)
         }
         .frame(width: size, height: size)
     }
