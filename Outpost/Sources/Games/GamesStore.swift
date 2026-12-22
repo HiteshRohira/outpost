@@ -123,6 +123,8 @@ final class GamesStore: ObservableObject {
     private let url: URL
     /// False while the saved file exists but can't be opened, so an empty list never replaces it.
     private var canSave = true
+    /// For tests: never reads or writes a file.
+    private let inMemory: Bool
     private var lastFetch: Date?
     private var lastFetchUser = ""
     private var saveTask: Task<Void, Never>?
@@ -139,6 +141,7 @@ final class GamesStore: ObservableObject {
     static let throttle: TimeInterval = 60
 
     init(inMemory: Bool = false, directory: URL? = nil) {
+        self.inMemory = inMemory
         let dir = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         url = dir.appendingPathComponent("games.json")
@@ -162,7 +165,7 @@ final class GamesStore: ObservableObject {
 
     /// Tries again if the saved file couldn't be opened at launch (e.g. before the first unlock).
     func reloadIfNeeded() {
-        if !canSave { load() }
+        if !canSave, !inMemory { load() }
     }
 
     // MARK: Public
@@ -196,7 +199,7 @@ final class GamesStore: ObservableObject {
     func flush() -> Bool {
         saveTask?.cancel()
         saveTask = nil
-        guard canSave else { return false }
+        guard canSave, !inMemory else { return false }
         let snapshot = currentFile()
         let url = url
         return Self.saveQueue.sync { Self.write(snapshot, to: url) }
@@ -594,7 +597,7 @@ final class GamesStore: ObservableObject {
 
     /// Serial queue: saves land in the order they were made.
     private func writeNow(then: (@MainActor () -> Void)? = nil) {
-        guard canSave else { return }
+        guard canSave, !inMemory else { return }
         let snapshot = currentFile(), url = url
         Self.saveQueue.async {
             guard Self.write(snapshot, to: url), let then else { return }
