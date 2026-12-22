@@ -27,6 +27,7 @@ struct OutpostApp: App {
             .environmentObject(store)
             .environmentObject(games)
             .tint(Theme.accent)
+            .onChange(of: store.state.settings.lightMode, initial: true) { _, light in Theme.apply(light: light) }
             .onChange(of: scenePhase) { _, phase in
                 switch phase {
                 case .active:
@@ -134,19 +135,19 @@ struct NewGameBanner: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(text)
-                .font(.note(.body))
+                .font(.text(.body))
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
             Spacer(minLength: 4)
             Button("Look back", action: onOpen).buttonStyle(SmallButtonStyle(filled: true))
             Button(action: onDismiss) {
-                Image(systemName: "xmark").font(.footnote.weight(.medium)).foregroundStyle(Theme.pencil).frame(width: 32, height: 32)
+                Image(systemName: "xmark").font(.footnote.weight(.medium)).foregroundStyle(Theme.quiet).frame(width: 32, height: 32)
             }
             .accessibilityLabel("Dismiss")
         }
         .padding(12)
-        .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.rule, lineWidth: 1))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
         .shadow(color: .black.opacity(0.10), radius: 10, y: 3)
         .onAppear { Haptics.tap() }
         .task(id: gameId) {

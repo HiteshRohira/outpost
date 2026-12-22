@@ -65,7 +65,7 @@ struct OpeningsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 Text(chosen == nil ? "Pick one and play short rounds with it. You can switch any time."
                      : "Switching keeps your level in the \(chosen!.name).")
-                    .font(.note(.body)).foregroundStyle(Theme.pencil)
+                    .font(.text(.body)).foregroundStyle(Theme.quiet)
                 let groups = OpeningCourse.groups.filter { $0.courses.first?.side == side }
                 ForEach(groups, id: \.title) { group in
                     VStack(alignment: .leading, spacing: 8) {
@@ -84,7 +84,7 @@ struct OpeningsView: View {
             }
             .padding(16)
         }
-        .paper()
+        .page()
         .navigationTitle("With \(side.name)")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: String.self) { id in
@@ -114,16 +114,16 @@ private struct OpeningRow: View {
         HStack(alignment: .top, spacing: 14) {
             MiniBoard(position: course.keyPosition, orientation: course.side).frame(width: 72, height: 72).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(course.name).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                Text(course.firstMoves).font(.move(.footnote)).foregroundStyle(Theme.pencil)
-                Text(note ?? course.tagline).font(.subheadline).foregroundStyle(note == nil ? Theme.pencil : Theme.accent)
+                Text(course.name).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                Text(course.firstMoves).font(.move(.footnote)).foregroundStyle(Theme.quiet)
+                Text(note ?? course.tagline).font(.subheadline).foregroundStyle(note == nil ? Theme.quiet : Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if isChosen { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Theme.accent) }
         }
-        .card()
+        .row()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
@@ -171,16 +171,16 @@ struct CourseView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(course.tagline).font(.note(.body)).foregroundStyle(Theme.pencil)
+                Text(course.tagline).font(.text(.body)).foregroundStyle(Theme.quiet)
                 boardBlock
                 replies
-                if progress.gamesPlayed > 0 { MarksRow(progress: progress).card() }
+                if progress.gamesPlayed > 0 { MarksRow(progress: progress).row() }
                 IdeasCard(course: course)
                 pastRounds
             }
             .padding(16)
         }
-        .paper()
+        .page()
         .navigationTitle(course.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
@@ -284,7 +284,7 @@ struct CourseView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 60, height: 40).contentShape(Rectangle())
         }
-        .foregroundStyle(enabled ? Theme.accent : Theme.rule)
+        .foregroundStyle(enabled ? Theme.accent : Theme.line)
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
@@ -302,23 +302,23 @@ struct CourseView: View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 SectionHeader(title: "What \(course.side.opposite.name) plays here")
-                Text("Tap one to practice against it.").font(.subheadline).foregroundStyle(Theme.pencil)
+                Text("Tap one to practice against it.").font(.subheadline).foregroundStyle(Theme.quiet)
                 ForEach(list, id: \.reply) { item in
                     Button { pick(item.reply.move) } label: {
                         HStack(spacing: 12) {
-                            RoundMark(kind: reply == item.reply.move ? .good : .empty, size: 14)
+                            RoundMark(kind: reply == item.reply.move ? .chosen : .empty, size: 14)
                             Text(course.keyPosition.numbered(item.reply.move)).font(.move(.body))
                                 .foregroundStyle(isMistake(item.reply) ? Theme.failure : Theme.ink)
                             Spacer()
-                            if isMistake(item.reply) { Text("a mistake").font(.note(.subheadline)).foregroundStyle(Theme.failure) }
-                            Text("\(Int((item.share * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.pencil)
+                            if isMistake(item.reply) { Text("a mistake").font(.text(.subheadline)).foregroundStyle(Theme.failure) }
+                            Text("\(Int((item.share * 100).rounded()))%").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.quiet)
                                 .frame(minWidth: 40, alignment: .trailing)
                         }
                         .padding(.vertical, 9)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .overlay(alignment: .bottom) { RuleLine() }
+                    .overlay(alignment: .bottom) { Hairline() }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(reply == item.reply.move ? [.isButton, .isSelected] : .isButton)
                 }
@@ -336,15 +336,15 @@ struct CourseView: View {
                 ForEach(list) { g in
                     Button { reviewing = ReviewTarget(id: g.id) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(GameHeadline.sentence(g)).font(.note(.body)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            Text(GameHeadline.sentence(g)).font(.text(.body)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
-                            Text(g.endTime.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(Theme.pencil)
+                            Text(g.endTime.formatted(.relative(presentation: .named))).font(.footnote).foregroundStyle(Theme.quiet)
                         }
                         .padding(.vertical, 10)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .overlay(alignment: .bottom) { RuleLine() }
+                    .overlay(alignment: .bottom) { Hairline() }
                 }
             }
         }
@@ -355,7 +355,7 @@ struct CourseView: View {
     private var playButton: some View {
         VStack(spacing: 8) {
             if !isChosen, let other = store.chosenOpening(course.side) {
-                Text("This replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(Theme.pencil)
+                Text("This replaces the \(other.name). Your level there is kept.").font(.footnote).foregroundStyle(Theme.quiet)
             }
             if let unfinished, reply == nil {
                 Button("Resume your round") { launch = SparringGameConfig(resuming: unfinished).map { SparringLaunch(config: $0) } }
@@ -373,7 +373,7 @@ struct CourseView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(Theme.page.ignoresSafeArea())
-        .overlay(alignment: .top) { RuleLine() }
+        .overlay(alignment: .top) { Hairline() }
     }
 
     private func start() {
@@ -400,7 +400,7 @@ struct MarksRow: View {
             }
             .accessibilityElement()
             .accessibilityLabel("\(progress.recent.filter(\.goodOpening).count) good rounds of your last \(progress.recent.count)")
-            Text(progress.standing).font(.subheadline).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true)
+            Text(progress.standing).font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -415,8 +415,8 @@ private struct IdeasCard: View {
             SectionHeader(title: "The plan")
             ForEach(Array(course.ideas.enumerated()), id: \.offset) { i, idea in
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text("\(i + 1)").font(.note(.body, .semibold)).foregroundStyle(Theme.accent)
-                    Text(idea).font(.note(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Text("\(i + 1)").font(.text(.body, .semibold)).foregroundStyle(Theme.accent)
+                    Text(idea).font(.text(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
@@ -431,7 +431,7 @@ struct CourseIdeasSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView { IdeasCard(course: course).padding(16) }
-                .paper()
+                .page()
                 .navigationTitle(course.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -468,7 +468,7 @@ struct RehearsalView: View {
             HStack {
                 CloseButton { work?.cancel(); dismiss() }
                 Spacer()
-                Text(course.name).font(.note(.headline, .semibold))
+                Text(course.name).font(.text(.headline, .semibold))
                 Spacer()
                 Button("Skip") { work?.cancel(); onDone() }.font(.subheadline).opacity(canClose ? 0 : 1).disabled(canClose)
                     .frame(minWidth: 36)
@@ -480,8 +480,8 @@ struct RehearsalView: View {
                 .padding(.trailing, 8).padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
                 .layoutPriority(1)
             VStack(alignment: .leading, spacing: 12) {
-                Text(headline).font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
-                Text(note).font(.note(.body)).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true)
+                Text(headline).font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
+                Text(note).font(.text(.body)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if finished {
                     Button(doneTitle, action: onDone).buttonStyle(PrimaryButtonStyle())
@@ -492,7 +492,7 @@ struct RehearsalView: View {
             .padding(16)
             .animation(.smooth(duration: 0.25), value: finished)
         }
-        .paper()
+        .page()
         .onAppear { if ply == 0, !finished { begin() } }
         .onDisappear { work?.cancel() }
     }
@@ -581,16 +581,16 @@ struct OpeningVerdict: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let leveledUpTo {
-                Text("Level \(leveledUpTo). Your partner is stronger now.").font(.note(.headline, .semibold)).foregroundStyle(Theme.accent)
+                Text("Level \(leveledUpTo). Your partner is stronger now.").font(.text(.headline, .semibold)).foregroundStyle(Theme.accent)
             }
-            Text(title).font(.note(.title3, .semibold)).foregroundStyle(debrief.isGood ? Theme.ink : Theme.failure)
-            if let why { Text(why).font(.note(.subheadline)).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true) }
+            Text(title).font(.text(.title3, .semibold)).foregroundStyle(debrief.isGood ? Theme.ink : Theme.failure)
+            if let why { Text(why).font(.text(.subheadline)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
             ForEach(debrief.moments.prefix(3), id: \.self) { m in
                 Button { onJump(m.ply) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("\(positions[m.ply].fullmoveNumber)").font(.move(.subheadline)).foregroundStyle(Theme.failure)
                             .padding(5).overlay(Circle().strokeBorder(Theme.failure, lineWidth: 1.3))
-                        Text(sentence(m)).font(.note(.body)).foregroundStyle(Theme.ink)
+                        Text(sentence(m)).font(.text(.body)).foregroundStyle(Theme.ink)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
@@ -600,10 +600,10 @@ struct OpeningVerdict: View {
                 .accessibilityHint("Shows the position")
             }
             if debrief.moments.isEmpty, debrief.punished > 0 {
-                Text("You made the most of your partner's mistake.").font(.note(.body)).foregroundStyle(Theme.ink)
+                Text("You made the most of your partner's mistake.").font(.text(.body)).foregroundStyle(Theme.ink)
             }
             if helped, debrief.isGood {
-                Text("Half a mark, because you had help.").font(.note(.subheadline)).foregroundStyle(Theme.pencil)
+                Text("Half a mark, because you had help.").font(.text(.subheadline)).foregroundStyle(Theme.quiet)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -653,23 +653,23 @@ struct OpeningChoices: View {
                 if let course {
                     MiniBoard(position: course.keyPosition, orientation: side).frame(width: 64, height: 64).accessibilityHidden(true)
                 } else {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.rule, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    RoundedRectangle(cornerRadius: 3).strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                         .overlay(Image(systemName: "plus").foregroundStyle(Theme.accent))
                         .frame(width: 64, height: 64)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
                         SideDot(color: side, size: 11)
-                        Text("With \(side.name)").font(.footnote).foregroundStyle(Theme.pencil)
+                        Text("With \(side.name)").font(.footnote).foregroundStyle(Theme.quiet)
                     }
-                    Text(course?.name ?? "Pick an opening").font(.note(.headline, .semibold)).foregroundStyle(course == nil ? Theme.accent : Theme.ink)
-                    if let course { Text(status(course)).font(.subheadline).foregroundStyle(Theme.pencil) }
+                    Text(course?.name ?? "Pick an opening").font(.text(.headline, .semibold)).foregroundStyle(course == nil ? Theme.accent : Theme.ink)
+                    if let course { Text(status(course)).font(.subheadline).foregroundStyle(Theme.quiet) }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
             }
-            .card()
+            .row()
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())

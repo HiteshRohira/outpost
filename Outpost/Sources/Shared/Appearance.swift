@@ -18,9 +18,8 @@ struct BoardTheme: Identifiable, Hashable, Codable {
     var lastMoveLight: String?
     var lastMoveDark: String?
 
-    /// The notebook board dims a little in dark mode; the others look the same everywhere.
-    var lightColor: Color { id == Self.paperId ? Theme.paperLight : Color(hex: light) ?? Theme.paperLight }
-    var darkColor: Color { id == Self.paperId ? Theme.paperDark : Color(hex: dark) ?? Theme.paperDark }
+    var lightColor: Color { Color(hex: light) ?? .white }
+    var darkColor: Color { Color(hex: dark) ?? .gray }
     /// Last-move tint; a warm yellow wash when the theme doesn't set one.
     func lastMoveColor(light isLight: Bool) -> Color {
         if let hex = isLight ? lastMoveLight : lastMoveDark, let c = Color(hex: hex) { return c.opacity(0.75) }
@@ -29,10 +28,9 @@ struct BoardTheme: Identifiable, Hashable, Codable {
 
     var isValid: Bool { Color(hex: light) != nil && Color(hex: dark) != nil && !id.isEmpty && !name.isEmpty }
 
-    static let paperId = "paper"
-
     static let builtIns: [BoardTheme] = [
-        BoardTheme(id: paperId, name: "Notebook", light: "#EFE6D2", dark: "#C2A97E", lastMoveLight: "#E8D48B", lastMoveDark: "#CFAE4E"),
+        BoardTheme(id: "studio", name: "Studio", light: "#E5E8EC", dark: "#7D8E9E", lastMoveLight: "#A6CBEA", lastMoveDark: "#5F96C6"),
+        BoardTheme(id: "paper", name: "Notebook", light: "#EFE6D2", dark: "#C2A97E", lastMoveLight: "#E8D48B", lastMoveDark: "#CFAE4E"),
         BoardTheme(id: "green", name: "Green", light: "#EEEED2", dark: "#769656", lastMoveLight: "#F6F669", lastMoveDark: "#BACA44"),
         BoardTheme(id: "walnut", name: "Walnut", light: "#F0D9B5", dark: "#B58863", lastMoveLight: "#F6EB72", lastMoveDark: "#DCC34B"),
         BoardTheme(id: "ocean", name: "Ocean", light: "#DEE3E6", dark: "#8CA2AD", lastMoveLight: "#C3D887", lastMoveDark: "#92B166"),
@@ -123,7 +121,7 @@ final class Appearance: ObservableObject {
     @Published var pieceSetId: String { didSet { if pieceSetId != oldValue { defaults.set(pieceSetId, forKey: Keys.pieces) } } }
     @Published var boardThemeId: String { didSet { if boardThemeId != oldValue { defaults.set(boardThemeId, forKey: Keys.board) } } }
 
-    private enum Keys { static let pieces = "appearance.pieceSet", board = "appearance.boardTheme", notebook = "appearance.notebook" }
+    private enum Keys { static let pieces = "appearance.pieceSet", board = "appearance.boardTheme", notebook = "appearance.notebook", studio = "appearance.studio" }
     private let defaults = UserDefaults.standard
     /// Base64 PNGs per set, kept until first use; decoded images are cached.
     private var encoded: [String: [String: String]] = [:]
@@ -134,10 +132,12 @@ final class Appearance: ObservableObject {
     var board: BoardTheme { boardThemes.first { $0.id == boardThemeId } ?? BoardTheme.builtIns[0] }
 
     private init() {
-        // Once, when the notebook look arrives: the old default board gives way to the new one.
-        if !defaults.bool(forKey: Keys.notebook) {
-            defaults.set(true, forKey: Keys.notebook)
-            if defaults.string(forKey: Keys.board) == "green" { defaults.removeObject(forKey: Keys.board) }
+        // Once, when the studio look arrives: a board that was the default before gives way to the new one.
+        // Green picked after the notebook look came was a choice, so it stays.
+        if !defaults.bool(forKey: Keys.studio) {
+            defaults.set(true, forKey: Keys.studio)
+            let old = defaults.bool(forKey: Keys.notebook) ? ["paper"] : ["paper", "green"]
+            if let board = defaults.string(forKey: Keys.board), old.contains(board) { defaults.removeObject(forKey: Keys.board) }
         }
         pieceSetId = defaults.string(forKey: Keys.pieces) ?? Self.defaultPieceSet
         boardThemeId = defaults.string(forKey: Keys.board) ?? BoardTheme.builtIns[0].id

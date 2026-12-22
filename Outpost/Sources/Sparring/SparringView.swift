@@ -26,7 +26,7 @@ struct SparringGameView: View {
                     .transition(.opacity)
             }
         }
-        .paper()
+        .page()
     }
 }
 
@@ -129,8 +129,8 @@ private struct SparringBoardView: View {
             }
             Spacer()
             VStack(spacing: 0) {
-                Text(controller.course?.name ?? "Free game").font(.note(.headline, .semibold))
-                Text(progressText).font(.caption).foregroundStyle(Theme.pencil).contentTransition(.numericText())
+                Text(controller.course?.name ?? "Free game").font(.text(.headline, .semibold))
+                Text(progressText).font(.caption).foregroundStyle(Theme.quiet).contentTransition(.numericText())
             }
             Spacer()
             Menu {
@@ -140,7 +140,7 @@ private struct SparringBoardView: View {
                         .disabled(controller.moves.isEmpty)
                 }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.pencil).frame(width: 36, height: 36)
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.quiet).frame(width: 36, height: 36)
             }
             .accessibilityLabel("More")
             .confirmationDialog("Resign this \(controller.isRound ? "round" : "game")?", isPresented: $confirmResign, titleVisibility: .visible) {
@@ -159,7 +159,7 @@ private struct SparringBoardView: View {
         HStack(spacing: 10) {
             SideDot(color: color)
             Text(name).font(.subheadline.weight(.semibold))
-            if let detail { Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.pencil) }
+            if let detail { Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.quiet) }
             Spacer()
             if active {
                 if name == "Partner" { ProgressView().controlSize(.small) }
@@ -180,7 +180,7 @@ private struct SparringBoardView: View {
             } else {
                 if controller.isRound {
                     Text(controller.helped ? "You had help, so this round counts half." : "A hint or a take-back makes this round count half.")
-                        .font(.footnote).foregroundStyle(Theme.pencil)
+                        .font(.footnote).foregroundStyle(Theme.quiet)
                 }
                 HStack(spacing: 10) {
                     Button("Take back", systemImage: "arrow.uturn.backward") { controller.takeBack() }
@@ -222,7 +222,7 @@ private struct SparringBoardView: View {
                 .padding(.vertical, 10)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .overlay(alignment: .top) { RuleLine() }
+            .overlay(alignment: .top) { Hairline() }
             buttons(game, mistakes: mistakes, looking: looking)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -233,11 +233,11 @@ private struct SparringBoardView: View {
     @ViewBuilder private func verdictText(_ game: ChessGame?, looking: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let r = controller.result, r.kind != .round {
-                Text("\(r.title). \(r.reason).").font(.note(.title3, .semibold))
+                Text("\(r.title). \(r.reason).").font(.text(.title3, .semibold))
                     .foregroundStyle(r.kind == .loss ? Theme.failure : Theme.ink)
             }
             if looking {
-                Text(controller.isRound ? "Reading your opening…" : "Reading your game…").font(.note(.body)).foregroundStyle(Theme.pencil)
+                Text(controller.isRound ? "Reading your opening…" : "Reading your game…").font(.text(.body)).foregroundStyle(Theme.quiet)
                 ProgressCapsule(value: game.flatMap { games.soloProgress[$0.id] } ?? 0, total: 1)
             } else if let game, let course = controller.course, let d = debrief(game), let positions = game.parsed?.positions {
                 let level = store.state.courses[course.id]?.level ?? 0
@@ -246,9 +246,9 @@ private struct SparringBoardView: View {
                                onJump: { shownPly = $0 })
                 if game.fromPly == nil, let p = store.state.courses[course.id] { MarksRow(progress: p) }
             } else if let game, game.analysis != nil {
-                Text(GameHeadline.sentence(game)).font(.note(.body))
+                Text(GameHeadline.sentence(game)).font(.text(.body))
             } else if controller.isRound, controller.moves.count < Store.shortestRound {
-                Text("Too short to say anything about the opening, so it doesn't count.").font(.note(.body)).foregroundStyle(Theme.pencil)
+                Text("Too short to say anything about the opening, so it doesn't count.").font(.text(.body)).foregroundStyle(Theme.quiet)
             }
         }
         .padding(.horizontal, 16)
@@ -357,9 +357,9 @@ struct SparringSetupView: View {
                             .onChange(of: storedBand) { _, _ in Haptics.tap() }
                         Text(suggestedRating.map { "On the Lichess scale. Your chess.com \(String($0)) is about \(String(SparringLevel.lichess(fromChessCom: $0))) there." }
                              ?? "On the Lichess scale, which runs higher than chess.com's.")
-                            .font(.footnote).foregroundStyle(Theme.pencil)
+                            .font(.footnote).foregroundStyle(Theme.quiet)
                     }
-                    .card()
+                    .row()
                     VStack(alignment: .leading, spacing: 10) {
                         Text("You play").font(.headline)
                         Picker("You play", selection: $storedSide) {
@@ -367,11 +367,11 @@ struct SparringSetupView: View {
                         }
                         .pickerStyle(.segmented)
                     }
-                    .card()
+                    .row()
                 }
                 .padding(16)
             }
-            .paper()
+            .page()
             .navigationTitle("Free game")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -423,10 +423,10 @@ struct FreeGameRow: View {
         let side = SparringSide(rawValue: storedSide) ?? .random
         VStack(alignment: .leading, spacing: 12) {
             if let game = saved.current {
-                Text("Unfinished: \(game.summary)").font(.subheadline).foregroundStyle(Theme.pencil)
+                Text("Unfinished: \(game.summary)").font(.subheadline).foregroundStyle(Theme.quiet)
             } else {
                 Text("Any opening, played to the end against a partner who plays like a person rated \(SparringLevel.label(band)). \(side == .random ? "Random color." : "You play \(side.title).")")
-                    .font(.subheadline).foregroundStyle(Theme.pencil).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 Button(saved.current == nil ? "Play" : "Resume", action: play).buttonStyle(SmallButtonStyle(filled: true))
@@ -434,7 +434,7 @@ struct FreeGameRow: View {
             }
             .disabled(!MaiaEngine.isBundled)
         }
-        .card()
+        .row()
         .sheet(isPresented: $showSetup) { SparringSetupView(suggestedRating: rating) }
     }
 }

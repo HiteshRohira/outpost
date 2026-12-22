@@ -39,10 +39,10 @@ struct AnalysisSettingsView: View {
                     Text("Estimated times are for a typical 40-move game on this device. Changing strength applies to new reviews; you can re-analyze any game from its review screen.")
                 }
             }
-            .listRowBackground(Theme.sheet)
+            .listRowBackground(Theme.panel)
         }
         .listStyle(.insetGrouped)
-        .paperList()
+        .pageList()
         .navigationTitle("Analysis")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

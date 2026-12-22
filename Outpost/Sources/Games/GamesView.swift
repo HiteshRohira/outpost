@@ -62,7 +62,7 @@ struct GamesView: View {
                 .padding(16)
                 .animation(.smooth(duration: 0.3), value: list.map(\.id))
             }
-            .paper()
+            .page()
             .refreshable { await games.refresh(username: username) }
             .navigationTitle("Games")
             .toolbar {
@@ -139,7 +139,7 @@ private struct ReadingLine: View {
         if let b = games.batchProgress {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text("Reading your games, \(b.currentIndex) of \(b.totalCount)").font(.subheadline).foregroundStyle(Theme.pencil)
+                Text("Reading your games, \(b.currentIndex) of \(b.totalCount)").font(.subheadline).foregroundStyle(Theme.quiet)
                 Spacer()
                 Button("Stop") { Haptics.tap(); games.cancelBatchAnalysis() }.font(.subheadline).foregroundStyle(Theme.accent)
             }
@@ -158,25 +158,25 @@ private struct GameRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(game.result.letter)
                 .font(.move(.headline))
-                .foregroundStyle(game.result == .loss ? Theme.failure : game.result == .win ? Theme.accent : Theme.pencil)
+                .foregroundStyle(game.result == .loss ? Theme.failure : game.result == .win ? Theme.accent : Theme.quiet)
                 .frame(width: 18)
                 .accessibilityLabel(game.result.word)
             VStack(alignment: .leading, spacing: 4) {
                 Text(hasStory ? GameHeadline.sentence(game) : title)
-                    .font(.note(.body, .medium))
+                    .font(.text(.body, .medium))
                     .foregroundStyle(Theme.ink)
                 HStack(spacing: 6) {
                     SideDot(color: game.userColor, size: 10)
                     Text(detail).lineLimit(1)
                 }
                 .font(.footnote)
-                .foregroundStyle(Theme.pencil)
+                .foregroundStyle(Theme.quiet)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
         }
-        .card()
+        .row()
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -210,7 +210,7 @@ private struct ErrorCard: View {
             }
             .accessibilityLabel("Dismiss")
         }
-        .card()
+        .row()
     }
 }
 
@@ -223,7 +223,7 @@ private struct UsernameCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Bring in your chess.com games").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+            Text("Bring in your chess.com games").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
             HStack(spacing: 8) {
                 ChessComUsernameField(text: $name, onSubmit: save)
                     .focused($focused)
@@ -233,7 +233,7 @@ private struct UsernameCard: View {
             }
             ChessComHelp()
         }
-        .card()
+        .row()
     }
 
     private func save() {
@@ -280,7 +280,7 @@ struct PasteImportSheet: View {
                     }
                 }
                 .frame(minHeight: 120)
-                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
 
                 if let error {
                     Label(error, systemImage: "exclamationmark.circle")
@@ -299,7 +299,7 @@ struct PasteImportSheet: View {
                     .tint(Theme.accent)
 
                     Button(action: submit) {
-                        if working { ProgressView().tint(Theme.pencil) } else { Text("Import") }
+                        if working { ProgressView().tint(Theme.quiet) } else { Text("Import") }
                     }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

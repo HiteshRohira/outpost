@@ -56,10 +56,10 @@ struct AppearanceView: View {
                     Text("Or AirDrop a .chesspack file to this iPhone.")
                 }
             }
-            .listRowBackground(Theme.sheet)
+            .listRowBackground(Theme.panel)
         }
         .listStyle(.insetGrouped)
-        .paperList()
+        .pageList()
         .onDisappear { appearance.trimCache() }
         .navigationTitle("Board & pieces")
         .navigationBarTitleDisplayMode(.inline)

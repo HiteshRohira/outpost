@@ -139,7 +139,7 @@ struct LessonFlowView: View {
             if i < guidedControllers.count {
                 VStack(spacing: 0) {
                     Text("Your turn")
-                        .font(.note(.subheadline))
+                        .font(.text(.subheadline))
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
@@ -171,10 +171,10 @@ struct ConceptCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(card.title)
-                .font(.system(.title2, design: .serif).bold())
+                .font(.text(.title2, .bold))
                 .padding(.top, 18)
             Text(card.body)
-                .font(.note(.body))
+                .font(.text(.body))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let example, let pos = example.startPosition, let m = Move(uci: example.moves[example.firstSolverPly]) {
@@ -217,13 +217,13 @@ struct WorkedExampleView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Worked example")
-                .font(.note(.subheadline))
+                .font(.text(.subheadline))
                 .foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 14)
             if index < frames.count {
                 Text(frames[index].caption)
-                    .font(.note(.title3))
+                    .font(.text(.title3))
                     .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(index)
@@ -309,7 +309,7 @@ struct LessonDoneView: View {
     var body: some View {
         VStack(spacing: 22) {
             Spacer()
-            Text("Lesson done").font(.system(.title, design: .serif).bold())
+            Text("Lesson done").font(.text(.title, .bold))
             HStack(spacing: 10) {
                 LevelDots(level: shown ? 1 : 0, size: 11)
                 Text("Introduced").font(.headline).foregroundStyle(.secondary)

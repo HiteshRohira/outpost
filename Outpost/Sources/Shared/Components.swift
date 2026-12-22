@@ -29,7 +29,7 @@ struct Chip: View {
             .foregroundStyle(color)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(color.opacity(0.5), lineWidth: 1))
+            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
 
@@ -40,7 +40,7 @@ struct SideDot: View {
     var body: some View {
         Circle()
             .fill(color == .white ? Color(white: 0.98) : Color(white: 0.09))
-            .overlay(Circle().strokeBorder(Theme.pencil, lineWidth: 1.2))
+            .overlay(Circle().strokeBorder(Theme.quiet, lineWidth: 1.2))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -48,16 +48,21 @@ struct SideDot: View {
 
 /// A round mark: filled when it went well, struck through when it didn't, half when you had help, empty when it's still to come.
 struct RoundMark: View {
-    enum Kind { case good, helped, slip, empty }
+    enum Kind {
+        case good, helped, slip, empty
+        /// Picked from a list. Not a verdict, so it isn't green.
+        case chosen
+    }
     let kind: Kind
     var size: CGFloat = 16
 
     var body: some View {
         ZStack {
-            Circle().strokeBorder(kind == .slip ? Theme.failure : kind == .empty ? Theme.rule : Theme.accent, lineWidth: 1.5)
+            Circle().strokeBorder(kind == .slip ? Theme.failure : kind == .empty ? Theme.line : kind == .chosen ? Theme.accent : Theme.success, lineWidth: 1.5)
             switch kind {
-            case .good: Circle().fill(Theme.accent)
-            case .helped: Circle().trim(from: 0.25, to: 0.75).fill(Theme.accent)
+            case .good: Circle().fill(Theme.success)
+            case .chosen: Circle().fill(Theme.accent)
+            case .helped: Circle().trim(from: 0.25, to: 0.75).fill(Theme.success)
             case .slip:
                 Rectangle().fill(Theme.failure).frame(width: size * 1.15, height: 1.5).rotationEffect(.degrees(-45))
             case .empty: EmptyView()
@@ -76,7 +81,7 @@ struct CloseButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Theme.pencil)
+                .foregroundStyle(Theme.quiet)
                 .frame(width: 36, height: 36)
                 .contentShape(Rectangle())
         }
@@ -85,14 +90,14 @@ struct CloseButton: View {
     }
 }
 
-/// A question or a hint, written in the margin.
+/// A question or a hint, marked with a bar.
 struct CoachBubble: View {
     let text: String
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Rectangle().fill(Theme.accent).frame(width: 2)
+            Capsule().fill(Theme.accent).frame(width: 3)
             Text(text)
-                .font(.note(.body))
+                .font(.text(.body))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -114,7 +119,7 @@ struct EmptyStateView: View {
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(Theme.accent)
                 .padding(.bottom, 4)
-            Text(title).font(.note(.title3, .semibold)).multilineTextAlignment(.center)
+            Text(title).font(.text(.title3, .semibold)).multilineTextAlignment(.center)
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -136,10 +141,10 @@ struct SectionHeader: View {
     var trailing: String?
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+            Text(title).font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            if let trailing { Text(trailing).font(.subheadline).foregroundStyle(Theme.pencil) }
+            if let trailing { Text(trailing).font(.subheadline).foregroundStyle(Theme.quiet) }
         }
     }
 }
@@ -153,10 +158,10 @@ struct UnitIcon: View {
     var body: some View {
         ZStack {
             Circle().fill(state == .next ? Theme.accent : Theme.page)
-            Circle().strokeBorder(state == .available ? Theme.rule : Theme.accent, lineWidth: 1.5)
+            Circle().strokeBorder(state == .available ? Theme.line : Theme.accent, lineWidth: 1.5)
             Image(systemName: state == .done ? "checkmark" : unit.symbol)
                 .font(.system(size: size * 0.38, weight: .medium))
-                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.accent : Theme.pencil)
+                .foregroundStyle(state == .next ? Theme.onAccent : state == .done ? Theme.accent : Theme.quiet)
         }
         .frame(width: size, height: size)
     }
@@ -180,11 +185,11 @@ struct StatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.note(.title2, .semibold)).foregroundStyle(tint)
+            Text(value).font(.number(.title2, .semibold)).foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
-            Text(label).font(.caption).foregroundStyle(Theme.pencil)
+            Text(label).font(.caption).foregroundStyle(Theme.quiet)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -214,7 +219,7 @@ struct RowCard<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing()
         }
-        .card()
+        .row()
         .contentShape(Rectangle())
     }
 }

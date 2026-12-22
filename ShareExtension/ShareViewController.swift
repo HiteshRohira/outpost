@@ -11,7 +11,7 @@ final class ShareViewController: UIViewController {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private let accent = UIColor(red: 0.36, green: 0.55, blue: 0.24, alpha: 1)
+    private let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.37, green: 0.62, blue: 0.84, alpha: 1) : UIColor(red: 0.14, green: 0.31, blue: 0.46, alpha: 1) }
 
     override func viewDidLoad() {
         super.viewDidLoad()

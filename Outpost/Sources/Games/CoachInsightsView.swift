@@ -96,7 +96,7 @@ struct CoachInsightsView: View {
                 if p.analyzedCount == 0 {
                     EmptyStateView(symbol: "chart.bar.doc.horizontal", title: "No insights yet",
                                    message: "Analyze a few games and your coach profile builds itself.")
-                        .card()
+                        .row()
                 } else {
                     if let rec = p.topRecommendation {
                         RecommendationCard(rec: rec) { launch(rec.action, profile: p) }
@@ -114,7 +114,7 @@ struct CoachInsightsView: View {
             .animation(.smooth(duration: 0.3), value: openingSide)
             .animation(.smooth(duration: 0.3), value: showAllOpenings)
         }
-        .paper()
+        .page()
         .navigationTitle("Your numbers")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -160,7 +160,7 @@ struct CoachInsightsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .card()
+            .row()
         }
     }
 
@@ -184,7 +184,7 @@ struct CoachInsightsView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .card()
+                        .row()
                 } else {
                     let shown = showAllOpenings ? all : Array(all.prefix(4))
                     VStack(spacing: 0) {
@@ -199,7 +199,7 @@ struct CoachInsightsView: View {
                             .padding(.vertical, 10)
                         }
                     }
-                    .card()
+                    .row()
                     if all.count > 4 {
                         Button(showAllOpenings ? "Show less" : "Show all \(all.count)") {
                             showAllOpenings.toggle()
@@ -257,7 +257,7 @@ private struct RecommendationCard: View {
                     Text("Next for you")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(rec.title).font(.note(.title3, .semibold))
+                    Text(rec.title).font(.text(.title3, .semibold))
                     Text(rec.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -268,7 +268,7 @@ private struct RecommendationCard: View {
             Button(rec.cta, action: action)
                 .buttonStyle(PrimaryButtonStyle())
         }
-        .card()
+        .row()
     }
 }
 

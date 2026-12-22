@@ -75,11 +75,11 @@ struct OnboardingView: View {
                     HStack(spacing: 0) { appearance.board.lightColor; appearance.board.darkColor }
                     HStack(spacing: 0) { appearance.board.darkColor; appearance.board.lightColor }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
             )
             VStack(spacing: 10) {
                 Text("Learn your openings\nby playing them.")
-                    .font(.system(.title, design: .serif).bold())
+                    .font(.text(.title, .bold))
                     .multilineTextAlignment(.center)
                 Text("Short rounds against a partner who plays like a person, then the one move to fix.")
                     .multilineTextAlignment(.center)
@@ -96,7 +96,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 20) {
             Spacer().frame(height: 24)
             Text("How much chess do you know?")
-                .font(.system(.title2, design: .serif).bold())
+                .font(.text(.title2, .bold))
             VStack(spacing: 0) {
                 ForEach(levels.indices, id: \.self) { i in
                     Button {
@@ -104,14 +104,14 @@ struct OnboardingView: View {
                         withAnimation(.snappy) { experience = i }
                     } label: {
                         HStack(spacing: 14) {
-                            RoundMark(kind: experience == i ? .good : .empty, size: 18)
+                            RoundMark(kind: experience == i ? .chosen : .empty, size: 18)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(levels[i].0).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                                Text(levels[i].1).font(.subheadline).foregroundStyle(Theme.pencil)
+                                Text(levels[i].0).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                                Text(levels[i].1).font(.subheadline).foregroundStyle(Theme.quiet)
                             }
                             Spacer()
                         }
-                        .card()
+                        .row()
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(PressableStyle())
@@ -127,13 +127,13 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Spacer().frame(height: 24)
             Text("Play on chess.com?")
-                .font(.system(.title2, design: .serif).bold())
+                .font(.text(.title2, .bold))
             Text("Add your username and your games show up here to look back at. You can do this later too.")
                 .foregroundStyle(.secondary)
             ChessComUsernameField(text: $username, boxed: false, onSubmit: finish)
                 .focused($focused)
                 .padding(14)
-                .background(Theme.sheet, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
             ChessComHelp()
             Spacer()
         }

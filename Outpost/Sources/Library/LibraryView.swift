@@ -33,7 +33,7 @@ struct LibraryView: View {
                 }
                 .padding(16)
             }
-            .paper()
+            .page()
             .navigationTitle("Library")
             .navigationDestination(for: Page.self) { page in
                 switch page {
@@ -61,7 +61,7 @@ struct LibraryView: View {
         let count = store.state.personal.count
         if count == 0 {
             Text("Positions from your own games collect here once a game has been looked at.")
-                .font(.subheadline).foregroundStyle(Theme.pencil).card()
+                .font(.subheadline).foregroundStyle(Theme.quiet).row()
         } else {
             NavigationLink(value: Page.mistakes) {
                 HStack(spacing: 14) {
@@ -69,13 +69,13 @@ struct LibraryView: View {
                         MiniBoard(position: position, orientation: p.solverColor).id(p.id).frame(width: 64, height: 64).accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(count) position\(count == 1 ? "" : "s") from your games").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                        Text("Find the move you missed").font(.subheadline).foregroundStyle(Theme.pencil)
+                        Text("\(count) position\(count == 1 ? "" : "s") from your games").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                        Text("Find the move you missed").font(.subheadline).foregroundStyle(Theme.quiet)
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet)
                 }
-                .card()
+                .row()
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
@@ -94,7 +94,7 @@ struct LibraryView: View {
             }
             if !store.practicedUnits.isEmpty {
                 HStack(spacing: 12) {
-                    Text("Mixed puzzles from what you've learned").font(.subheadline).foregroundStyle(Theme.pencil)
+                    Text("Mixed puzzles from what you've learned").font(.subheadline).foregroundStyle(Theme.quiet)
                     Spacer(minLength: 8)
                     Button("Start") {
                         Haptics.tap()
@@ -103,7 +103,7 @@ struct LibraryView: View {
                     .buttonStyle(SmallButtonStyle())
                     .accessibilityLabel("Start mixed puzzles")
                 }
-                .card()
+                .row()
             }
             ForEach(Curriculum.stages) { stage in
                 let all = Curriculum.units.filter { $0.stage == stage.id }
@@ -118,7 +118,7 @@ struct LibraryView: View {
             }
             if !skipped.isEmpty {
                 FoldedUnits(title: "Skipped", subtitle: "\(skipped.count) unit\(skipped.count == 1 ? "" : "s") below your starting level",
-                            symbol: "forward", tint: Theme.pencil, ids: skipped, isExpanded: $showSkipped)
+                            symbol: "forward", tint: Theme.quiet, ids: skipped, isExpanded: $showSkipped)
             }
         }
     }
@@ -147,14 +147,14 @@ struct MistakesView: View {
                 Button { flow = MistakeSession(items: [MixItem(puzzle: p, context: .personal)]) } label: { row(p) }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
-                    .listRowSeparatorTint(Theme.rule)
+                    .listRowSeparatorTint(Theme.line)
                     .swipeActions {
                         Button("Remove", role: .destructive) { withAnimation { store.removePersonal(p.id) } }
                     }
             }
         }
         .listStyle(.plain)
-        .paperList()
+        .pageList()
         .overlay {
             if store.state.personal.isEmpty {
                 EmptyStateView(symbol: "checkmark", title: "Nothing here", message: "Positions from your next games will collect here.")
@@ -168,7 +168,7 @@ struct MistakesView: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Theme.page.ignoresSafeArea())
-                    .overlay(alignment: .top) { RuleLine() }
+                    .overlay(alignment: .top) { Hairline() }
             }
         }
         .fullScreenCover(item: $flow) { s in PuzzleSessionView(source: .list(s.items, title: "Your mistakes")) { flow = nil } }
@@ -180,9 +180,9 @@ struct MistakesView: View {
         return HStack(spacing: 14) {
             if let position = p.startPosition { MiniBoard(position: position, orientation: p.solverColor).frame(width: 72, height: 72).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 3) {
-                Text("Move \(move) with \(p.solverColor.name)").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                if let game { Text(source(game)).font(.subheadline).foregroundStyle(Theme.pencil) }
-                Text(when(p)).font(.footnote).foregroundStyle(Theme.pencil)
+                Text("Move \(move) with \(p.solverColor.name)").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                if let game { Text(source(game)).font(.subheadline).foregroundStyle(Theme.quiet) }
+                Text(when(p)).font(.footnote).foregroundStyle(Theme.quiet)
             }
             Spacer(minLength: 0)
         }
@@ -218,16 +218,16 @@ private struct LevelsSheet: View {
                         HStack(alignment: .firstTextBaseline, spacing: 14) {
                             LevelDots(level: l, size: 8).frame(width: 60, alignment: .leading)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(Curriculum.levelNames[l]).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                                Text(Curriculum.levelDescriptions[l]).font(.subheadline).foregroundStyle(Theme.pencil)
+                                Text(Curriculum.levelNames[l]).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                                Text(Curriculum.levelDescriptions[l]).font(.subheadline).foregroundStyle(Theme.quiet)
                             }
                         }
-                        .card()
+                        .row()
                     }
                 }
                 .padding(16)
             }
-            .paper()
+            .page()
             .navigationTitle("What the dots mean")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }

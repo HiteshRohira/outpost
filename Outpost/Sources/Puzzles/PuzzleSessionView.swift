@@ -194,7 +194,7 @@ struct PuzzleScreen: View {
                 HStack(spacing: 10) {
                     CloseButton(action: onClose)
                     ProgressCapsule(value: Double(position + (controller.phase == .solved ? 1 : 0)), total: Double(max(total, 1)))
-                    Text("\(position + 1) of \(total)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.pencil)
+                    Text("\(position + 1) of \(total)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.quiet)
                 }
                 .padding(.horizontal, 12)
                 .padding(.trailing, 4)
@@ -235,7 +235,7 @@ struct PuzzleScreen: View {
     private var sideRow: some View {
         HStack(spacing: 9) {
             SideDot(color: controller.solverColor)
-            Text(leadingUp ? "How it got here" : "\(controller.solverColor.name) to move").font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
+            Text(leadingUp ? "How it got here" : "\(controller.solverColor.name) to move").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
             Spacer(minLength: 8)
             if controller.canReplay {
                 Button { Haptics.tap(); controller.replayLead() } label: {
@@ -244,7 +244,7 @@ struct PuzzleScreen: View {
                 .buttonStyle(.plain).foregroundStyle(Theme.accent)
                 .accessibilityLabel("Show how it got here again")
             }
-            if let origin { Text(origin).font(.subheadline).foregroundStyle(Theme.pencil).lineLimit(1) }
+            if let origin { Text(origin).font(.subheadline).foregroundStyle(Theme.quiet).lineLimit(1) }
         }
         .accessibilityElement(children: .contain)
     }
@@ -267,7 +267,7 @@ struct PuzzleScreen: View {
         VStack(alignment: .leading, spacing: 10) {
             if controller.phase == .solved {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(resultTitle).font(.note(.title3, .semibold))
+                    Text(resultTitle).font(.text(.title3, .semibold))
                         .foregroundStyle(controller.score == .failed ? Theme.failure : Theme.accent)
                     Spacer()
                     if let d = outcome?.ratingDelta, abs(d) >= 0.5 {
@@ -276,22 +276,22 @@ struct PuzzleScreen: View {
                             .accessibilityLabel("Rating \(Int(d.rounded()))")
                     }
                 }
-                Text(why).font(.note(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(why).font(.text(.body)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if controller.score != .clean, !isGuided, !isOpeningPractice {
-                    Text("It'll come back for another try.").font(.subheadline).foregroundStyle(Theme.pencil)
+                    Text("It'll come back for another try.").font(.subheadline).foregroundStyle(Theme.quiet)
                 }
             } else {
                 if leadingUp {
-                    Text(controller.leadMove ?? " ").font(.move(.title3)).foregroundStyle(Theme.pencil)
+                    Text(controller.leadMove ?? " ").font(.move(.title3)).foregroundStyle(Theme.quiet)
                 } else if controller.checking {
-                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking that one…").font(.note(.body)).foregroundStyle(Theme.pencil) }
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking that one…").font(.text(.body)).foregroundStyle(Theme.quiet) }
                 } else if controller.feedback == .wrong {
-                    Text(controller.refusal ?? "Not that one.").font(.note(.title3, .semibold)).foregroundStyle(Theme.failure)
+                    Text(controller.refusal ?? "Not that one.").font(.text(.title3, .semibold)).foregroundStyle(Theme.failure)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if controller.feedback == .correct {
-                    Text("Yes. And now?").font(.note(.title3, .semibold)).foregroundStyle(Theme.accent)
+                    Text("Yes. And now?").font(.text(.title3, .semibold)).foregroundStyle(Theme.accent)
                 } else if controller.coachText == nil {
-                    Text(task ?? question).font(.note(.title3)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(task ?? question).font(.text(.title3)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 if !leadingUp, let coach = controller.coachText { CoachBubble(text: coach).id(controller.hintLevel) }
             }
@@ -388,15 +388,15 @@ struct SessionSummaryView: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(headline).font(.note(.largeTitle, .semibold)).foregroundStyle(Theme.ink).padding(.top, 48)
+                    Text(headline).font(.text(.largeTitle, .semibold)).foregroundStyle(Theme.ink).padding(.top, 48)
                     if !results.isEmpty {
-                        Text("\(clean) of \(results.count) right the first time.").font(.note(.title3)).foregroundStyle(Theme.pencil)
+                        Text("\(clean) of \(results.count) right the first time.").font(.text(.title3)).foregroundStyle(Theme.quiet)
                         HStack(spacing: 8) {
                             ForEach(results) { r in RoundMark(kind: r.score == .clean ? .good : r.score == .assisted ? .helped : .slip, size: 18) }
                         }
                         .accessibilityHidden(true)
                     }
-                    if let left { Text(left).font(.note(.body)).foregroundStyle(Theme.ink) }
+                    if let left { Text(left).font(.text(.body)).foregroundStyle(Theme.ink) }
                     VStack(spacing: 0) {
                         let delta = store.state.rating - startRating
                         if abs(delta) >= 1, results.contains(where: { !$0.context.isFromUserGame }) {
@@ -404,20 +404,20 @@ struct SessionSummaryView: View {
                         }
                         ForEach(changedUnits, id: \.0.id) { u, before, after in
                             HStack {
-                                Text(u.title).font(.note(.body))
+                                Text(u.title).font(.text(.body))
                                 Spacer()
                                 LevelDots(level: after, size: 8)
                                 Text(after > before ? Curriculum.levelNames[after] : "Slipped")
                                     .font(.subheadline)
                                     .foregroundStyle(after > before ? Theme.accent : Theme.failure)
                             }
-                            .card()
+                            .row()
                         }
                     }
                     if case .testOut(let u) = source {
                         Text(store.progress(u).level >= 3 ? "That counts as knowing it. On to the next one."
                              : clean < results.count ? "Skipping a unit takes 3 first-try solves, so it ends at the first miss." : "Skipping a unit takes 3 first-try solves.")
-                            .font(.subheadline).foregroundStyle(Theme.pencil)
+                            .font(.subheadline).foregroundStyle(Theme.quiet)
                     }
                 }
                 .padding(.horizontal, 24)
@@ -430,7 +430,7 @@ struct SessionSummaryView: View {
                     Button(next.title) { onNext(next.flow) }.buttonStyle(QuietButtonStyle())
                 } else if case .practice(let u, _) = source {
                     if let left = Mastery.towardSolid(store.progress(u)) {
-                        Text(left + ".").font(.subheadline).foregroundStyle(Theme.pencil).padding(.bottom, 4)
+                        Text(left + ".").font(.subheadline).foregroundStyle(Theme.quiet).padding(.bottom, 4)
                     }
                     Button("Keep going", action: onMore).buttonStyle(PrimaryButtonStyle())
                     Button("Done", action: onDone).buttonStyle(QuietButtonStyle())
@@ -473,11 +473,11 @@ struct SessionSummaryView: View {
 
     private func statRow(text: String, value: String, detail: String, good: Bool) -> some View {
         HStack {
-            Text(text).font(.note(.body))
+            Text(text).font(.text(.body))
             Spacer()
             Text(verbatim: value).font(.headline.monospacedDigit())
             Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(good ? Theme.accent : Theme.failure)
         }
-        .card()
+        .row()
     }
 }

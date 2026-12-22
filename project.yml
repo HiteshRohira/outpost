@@ -46,7 +46,10 @@ targets:
       properties:
         CFBundleDisplayName: Outpost
         AppGroupIdentifier: group.com.hiteshrohira.outpost
-        UILaunchScreen: {}
+        # Dark unless light mode is on in the app (Settings.lightMode).
+        UIUserInterfaceStyle: Dark
+        UILaunchScreen:
+          UIColorName: LaunchPage
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIApplicationSupportsIndirectInputEvents: true
         ITSAppUsesNonExemptEncryption: false

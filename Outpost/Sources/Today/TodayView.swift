@@ -33,7 +33,7 @@ struct TodayView: View {
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
-        .paper()
+        .page()
         .onChange(of: heroKey(plan.next), initial: true) { _, _ in picture = plan.next.flatMap(picture(for:)) }
         .fullScreenCover(item: $flow) { f in LearnFlowView(flow: f, onClose: { flow = nil }, onChange: { flow = $0 }) }
         .fullScreenCover(item: $launch) { SparringGameView(config: $0.config, rehearse: $0.rehearse) }
@@ -46,16 +46,16 @@ struct TodayView: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.now().formatted(.dateTime.weekday(.wide)))
-                    .font(.note(.largeTitle, .semibold)).foregroundStyle(Theme.ink)
+                    .font(.text(.largeTitle, .semibold)).foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 if store.streak > 1 {
-                    Text("\(store.streak) days in a row").font(.subheadline).foregroundStyle(Theme.pencil)
+                    Text("\(store.streak) days in a row").font(.subheadline).foregroundStyle(Theme.quiet)
                 }
             }
             Spacer()
             Button { showYou = true } label: {
                 Image(systemName: "person.crop.circle").font(.system(size: 25, weight: .regular))
-                    .foregroundStyle(Theme.pencil).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
+                    .foregroundStyle(Theme.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle())
             }
             .accessibilityLabel("You and settings")
         }
@@ -79,9 +79,9 @@ struct TodayView: View {
             .buttonStyle(.plain)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(step.kind.label).font(.footnote).foregroundStyle(Theme.pencil)
-                Text(step.title).font(.note(.title2, .semibold)).foregroundStyle(Theme.ink)
-                Text(step.subtitle).font(.note(.body)).foregroundStyle(Theme.pencil)
+                Text(step.kind.label).font(.footnote).foregroundStyle(Theme.quiet)
+                Text(step.title).font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+                Text(step.subtitle).font(.text(.body)).foregroundStyle(Theme.quiet)
             }
             .fixedSize(horizontal: false, vertical: true)
             Button(step.cta) { start(step.action) }.buttonStyle(PrimaryButtonStyle())
@@ -90,14 +90,14 @@ struct TodayView: View {
 
     private var allDone: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("That's everything for today.").font(.note(.title2, .semibold)).foregroundStyle(Theme.ink)
-            Text("Come back tomorrow, or keep going for fun.").font(.note(.body)).foregroundStyle(Theme.pencil)
+            Text("That's everything for today.").font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
+            Text("Come back tomorrow, or keep going for fun.").font(.text(.body)).foregroundStyle(Theme.quiet)
             if let course = store.nextOpening {
                 Button("Another round of the \(course.name)") { start(.course(course.id)) }
                     .buttonStyle(SecondaryButtonStyle()).padding(.top, 6)
             }
         }
-        .card()
+        .row()
     }
 
     // MARK: The rest of the day
@@ -123,16 +123,16 @@ struct TodayView: View {
         HStack(spacing: 12) {
             RoundMark(kind: step.isDone ? .good : .empty)
             VStack(alignment: .leading, spacing: 1) {
-                Text(step.isDone ? step.kind.doneTitle : step.title).font(.note(.body)).foregroundStyle(step.isDone ? Theme.pencil : Theme.ink)
-                if !step.isDone { Text(step.kind.label).font(.footnote).foregroundStyle(Theme.pencil) }
+                Text(step.isDone ? step.kind.doneTitle : step.title).font(.text(.body)).foregroundStyle(step.isDone ? Theme.quiet : Theme.ink)
+                if !step.isDone { Text(step.kind.label).font(.footnote).foregroundStyle(Theme.quiet) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            if !step.isDone { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.pencil) }
+            if !step.isDone { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet) }
         }
         .frame(minHeight: 48)
         .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { RuleLine() }
+        .overlay(alignment: .bottom) { Hairline() }
         .accessibilityElement(children: .combine)
         .accessibilityValue(step.isDone ? "Done" : "Not done")
     }
@@ -142,9 +142,9 @@ struct TodayView: View {
         let missing = PieceColor.allCases.first { store.chosenOpening($0) == nil }
         if let missing, let other = store.chosenOpening(missing.opposite), (store.state.courses[other.id]?.gamesPlayed ?? 0) >= 3 {
             Button { choosing = missing } label: {
-                (Text("You have the \(other.name) with \(other.side.name). ").foregroundStyle(Theme.pencil)
+                (Text("You have the \(other.name) with \(other.side.name). ").foregroundStyle(Theme.quiet)
                     + Text("Add one with \(missing.name)").foregroundStyle(Theme.accent).fontWeight(.medium))
-                    .font(.note(.body)).multilineTextAlignment(.leading)
+                    .font(.text(.body)).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
         }

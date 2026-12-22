@@ -192,6 +192,8 @@ struct Settings: Codable, Hashable {
     var benchmarkMsPerMove: Double? = nil
     /// Analyze new games by themselves and turn the mistakes into practice.
     var autoPractice = true
+    /// The app is dark unless this is on. It doesn't follow the phone.
+    var lightMode = false
 
     init() {}
 
@@ -204,6 +206,7 @@ struct Settings: Codable, Hashable {
         analysisLevel = (try? c.decodeIfPresent(AnalysisLevel.self, forKey: .analysisLevel)) ?? .balanced
         benchmarkMsPerMove = try? c.decodeIfPresent(Double.self, forKey: .benchmarkMsPerMove)
         autoPractice = (try? c.decodeIfPresent(Bool.self, forKey: .autoPractice)) ?? true
+        lightMode = (try? c.decodeIfPresent(Bool.self, forKey: .lightMode)) ?? false
     }
 }
 

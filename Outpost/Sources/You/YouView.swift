@@ -60,6 +60,8 @@ struct YouView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        Toggle("Light mode", isOn: Binding(get: { store.state.settings.lightMode },
+                                                           set: { store.state.settings.lightMode = $0 }))
                         Toggle("Board coordinates", isOn: Binding(get: { store.state.settings.showCoordinates },
                                                                   set: { store.state.settings.showCoordinates = $0 }))
                         Toggle("Haptics", isOn: Binding(get: { store.state.settings.haptics }, set: { store.setHaptics($0) }))
@@ -85,10 +87,10 @@ struct YouView: View {
                         .font(.caption)
                     }
                 }
-                .listRowBackground(Theme.sheet)
+                .listRowBackground(Theme.panel)
             }
             .listStyle(.insetGrouped)
-            .paperList()
+            .pageList()
             .navigationTitle("You")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -113,13 +115,13 @@ struct YouView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Puzzle rating").font(.subheadline).foregroundStyle(.secondary)
                     Text(verbatim: "\(Int(store.state.rating.rounded()))")
-                        .font(.note(.largeTitle, .semibold))
+                        .font(.text(.largeTitle, .semibold))
                         .contentTransition(.numericText())
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(store.streak) day\(store.streak == 1 ? "" : "s")").font(.note(.headline, .semibold))
-                    Text("in a row").font(.footnote).foregroundStyle(Theme.pencil)
+                    Text("\(store.streak) day\(store.streak == 1 ? "" : "s")").font(.text(.headline, .semibold))
+                    Text("in a row").font(.footnote).foregroundStyle(Theme.quiet)
                 }
             }
             if history.count >= 3 {
@@ -135,7 +137,7 @@ struct YouView: View {
                 .chartYScale(domain: minY(history)...maxY(history))
                 .chartYAxis {
                     AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) {
-                        AxisGridLine().foregroundStyle(Theme.rule)
+                        AxisGridLine().foregroundStyle(Theme.line)
                         AxisValueLabel(format: FloatingPointFormatStyle<Double>().grouping(.never))
                     }
                 }

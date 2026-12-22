@@ -105,7 +105,7 @@ struct RulesLessonView: View {
 
     private var intro: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(unit.cards[0].title).font(.system(.title2, design: .serif).bold()).padding(.top, 18)
+            Text(unit.cards[0].title).font(.text(.title2, .bold)).padding(.top, 18)
             Text(unit.cards[0].body).fixedSize(horizontal: false, vertical: true)
             Text(unit.cards[1].body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             MiniBoard(position: .start).frame(maxWidth: 330).frame(maxWidth: .infinity)
@@ -119,7 +119,7 @@ struct RulesLessonView: View {
     private var finished: some View {
         VStack(spacing: 20) {
             Spacer()
-            Text("You know the rules").font(.system(.title, design: .serif).bold())
+            Text("You know the rules").font(.text(.title, .bold))
             if store.nextUnit?.id == "mateIn1" { Text("Next: your first checkmates.").foregroundStyle(.secondary) }
             Spacer()
             VStack(spacing: 10) {
@@ -146,7 +146,7 @@ struct DrillView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(drill.title).font(.system(.title2, design: .serif).bold()).padding(.top, 14)
+            Text(drill.title).font(.text(.title2, .bold)).padding(.top, 14)
             Text(complete ? drill.done : drill.instruction)
                 .font(.body.weight(.medium))
                 .foregroundStyle(complete ? Theme.accent : .primary)

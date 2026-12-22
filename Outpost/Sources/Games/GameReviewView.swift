@@ -67,7 +67,7 @@ struct GameReviewView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .paper()
+        .page()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -175,10 +175,10 @@ struct GameReviewView: View {
                 stepButton("chevron.right", label: "Next move", enabled: ply < parsed.moves.count) { go(ply + 1) }
             }
             .frame(height: 48)
-            .overlay(alignment: .bottom) { RuleLine() }
+            .overlay(alignment: .bottom) { Hairline() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(summary(game)).font(.subheadline).foregroundStyle(Theme.pencil)
+                    Text(summary(game)).font(.subheadline).foregroundStyle(Theme.quiet)
                     if let a = analysis {
                         if redoing { ownAnalysisStatus }
                         if let course = OpeningCourse.course(game.course),
@@ -214,7 +214,7 @@ struct GameReviewView: View {
             Image(systemName: symbol).font(.body.weight(.medium)).frame(width: 46, height: 48).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(enabled ? Theme.accent : Theme.rule)
+        .foregroundStyle(enabled ? Theme.accent : Theme.line)
         .disabled(!enabled)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(label)
@@ -223,7 +223,7 @@ struct GameReviewView: View {
     @ViewBuilder
     private func notes(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
         if a.keyMoments.isEmpty {
-            Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+            Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 SectionHeader(title: a.keyMoments.count == 1 ? "The move to remember" : "Moves to remember")
@@ -251,10 +251,10 @@ struct GameReviewView: View {
                     StatTile(value: a.evals[safe: ply]?.label ?? "–", label: "This position")
                 }
                 EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
-                Text("Higher is better for you. Drag to move through the game.").font(.footnote).foregroundStyle(Theme.pencil)
-                if let opening = parsed.opening { Text(opening.name).font(.note(.subheadline)).foregroundStyle(Theme.pencil) }
+                Text("Higher is better for you. Drag to move through the game.").font(.footnote).foregroundStyle(Theme.quiet)
+                if let opening = parsed.opening { Text(opening.name).font(.text(.subheadline)).foregroundStyle(Theme.quiet) }
                 HStack {
-                    Text("Read at depth \(a.depth)").font(.footnote).foregroundStyle(Theme.pencil)
+                    Text("Read at depth \(a.depth)").font(.footnote).foregroundStyle(Theme.quiet)
                     Spacer()
                     if target.depth > a.depth, !redoing {
                         Button("Read again at \(target.depth)") { Haptics.tap(); redoing = true }.buttonStyle(SmallButtonStyle())
@@ -263,9 +263,9 @@ struct GameReviewView: View {
             }
             .padding(.top, 12)
         } label: {
-            Text("Numbers").font(.note(.title3, .semibold)).foregroundStyle(Theme.ink)
+            Text("Numbers").font(.text(.title3, .semibold)).foregroundStyle(Theme.ink)
         }
-        .card()
+        .row()
     }
 
     @ViewBuilder
@@ -273,7 +273,7 @@ struct GameReviewView: View {
         if let b = batchOnThisGame {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Reading the game…").font(.note(.body))
+                    Text("Reading the game…").font(.text(.body))
                     Spacer()
                     Text("\(Int(b.gameProgress * 100))%")
                         .font(.subheadline.monospacedDigit())
@@ -282,18 +282,18 @@ struct GameReviewView: View {
                 }
                 ProgressCapsule(value: b.gameProgress * 100, total: 100)
                             }
-            .card()
+            .row()
             .transition(.opacity)
         } else if let p = games.soloProgress[gameId] {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Reading the game…").font(.note(.body))
+                    Text("Reading the game…").font(.text(.body))
                     Spacer()
                     Text("\(Int(p * 100))%").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 ProgressCapsule(value: p * 100, total: 100)
             }
-            .card()
+            .row()
             .transition(.opacity)
         } else {
             ownAnalysisStatus
@@ -305,16 +305,16 @@ struct GameReviewView: View {
         switch analyzer.phase {
         case .failed:
             VStack(spacing: 10) {
-                Text("Stockfish didn't finish.").font(.note(.body))
+                Text("Stockfish didn't finish.").font(.text(.body))
                 Button("Try again") { retry += 1 }
                     .buttonStyle(SecondaryButtonStyle())
             }
             .frame(maxWidth: .infinity)
-            .card()
+            .row()
         default:
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Reading the game…").font(.note(.body))
+                    Text("Reading the game…").font(.text(.body))
                     Spacer()
                     if analyzer.progress > 0, let rem = analyzer.estimatedRemainingSeconds {
                         Text(AnalysisLevel.formatRemaining(rem))
@@ -329,7 +329,7 @@ struct GameReviewView: View {
                 }
                 ProgressCapsule(value: analyzer.progress * 100, total: 100)
             }
-            .card()
+            .row()
             .transition(.opacity)
         }
     }
@@ -488,7 +488,7 @@ private struct SideQuestion: View {
         VStack(spacing: 20) {
             Spacer()
             MiniBoard(position: final).frame(maxWidth: 260)
-            Text("Which side were you?").font(.note(.title2, .semibold)).foregroundStyle(Theme.ink)
+            Text("Which side were you?").font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
             VStack(spacing: 10) {
                 Button(label(.white)) { pick(.white) }.buttonStyle(SecondaryButtonStyle())
                 Button(label(.black)) { pick(.black) }.buttonStyle(SecondaryButtonStyle())
@@ -516,7 +516,7 @@ struct MoveRibbon: View {
                         let white = (i + offset) % 2 == 0
                         if white || i == 0 {
                             Text("\(first.fullmoveNumber + (i + offset) / 2)\(white ? "." : "…")")
-                                .font(.note(.footnote)).foregroundStyle(Theme.pencil).padding(.leading, 8)
+                                .font(.text(.footnote)).foregroundStyle(Theme.quiet).padding(.leading, 8)
                         }
                         Button { ply = i + 1 } label: { cell(san, slip: isSlip(i, white: white), current: ply == i + 1) }
                             .buttonStyle(.plain)
@@ -609,7 +609,7 @@ struct EvalGraph: View {
                         .foregroundStyle(Theme.accent.opacity(0.25))
                 }
                 RuleMark(y: .value("Even", 50))
-                    .foregroundStyle(Theme.rule)
+                    .foregroundStyle(Theme.line)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 RuleMark(x: .value("Now", ply))
                     .foregroundStyle(Theme.accent)
@@ -626,7 +626,7 @@ struct EvalGraph: View {
             .chartYAxis(.hidden)
             .chartLegend(.hidden)
             .chartPlotStyle { plot in
-                plot.overlay(alignment: .bottom) { RuleLine() }
+                plot.overlay(alignment: .bottom) { Hairline() }
             }
             .chartOverlay { proxy in
                 GeometryReader { geo in
@@ -676,8 +676,8 @@ private struct MomentNote: View {
                     VStack(alignment: .leading, spacing: 4) {
                         (Text(parsed.sans[moment.ply]).font(.move(.body)).foregroundStyle(Theme.failure).strikethrough()
                          + Text("  ") + Text(best).font(.move(.body, .semibold)).foregroundStyle(Theme.accent))
-                        Text(moment.why).font(.note(.body)).foregroundStyle(Theme.ink)
-                        if let r = moment.refutation { Text(r).font(.note(.subheadline)).foregroundStyle(Theme.pencil) }
+                        Text(moment.why).font(.text(.body)).foregroundStyle(Theme.ink)
+                        if let r = moment.refutation { Text(r).font(.text(.subheadline)).foregroundStyle(Theme.quiet) }
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -707,7 +707,7 @@ private struct MomentNote: View {
         }
         .padding(.vertical, 12)
         .background(isShown ? Theme.accentSoft.padding(.horizontal, -16) : nil)
-        .overlay(alignment: .top) { RuleLine() }
+        .overlay(alignment: .top) { Hairline() }
         .animation(.smooth(duration: 0.25), value: added)
     }
 

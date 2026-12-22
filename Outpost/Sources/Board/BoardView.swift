@@ -65,14 +65,14 @@ struct BoardView: View {
                 }
             }
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.boardRadius, style: .continuous))
             .contentShape(Rectangle())
             .gesture(boardGesture(sq: sq))
             .onChange(of: model.interactive) { _, on in
                 if !on { dragFrom = nil; dragLocation = nil; pressStart = nil }
             }
             .modifier(ShakeEffect(animatableData: CGFloat(model.shakeCount)))
-            .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.black.opacity(0.18), lineWidth: 0.5).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: Theme.boardRadius, style: .continuous).strokeBorder(Color.black.opacity(0.18), lineWidth: 0.5).allowsHitTesting(false))
             .padding(.leading, margin)
             .padding(.bottom, margin)
             .overlay(alignment: .topLeading) { if showCoordinates { coordinates(sq: sq, margin: margin) } }
@@ -148,8 +148,8 @@ struct BoardView: View {
                     .position(x: margin * 0.4, y: (CGFloat(i) + 0.5) * sq)
             }
         }
-        .font(.system(size: 10, weight: .medium, design: .serif))
-        .foregroundStyle(Theme.pencil)
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(Theme.quiet)
         .allowsHitTesting(false)
     }
 
@@ -232,7 +232,7 @@ struct BoardView: View {
                 tri.addLine(to: CGPoint(x: base.x + uy * head * 0.62, y: base.y - ux * head * 0.62))
                 tri.closeSubpath()
                 // A pale outline keeps the arrow readable over any square or piece.
-                let pale = GraphicsContext.Shading.color(Color(red: 0.98, green: 0.96, blue: 0.91).opacity(0.9 * a.strength))
+                let pale = GraphicsContext.Shading.color(Color(red: 0.96, green: 0.98, blue: 1.0).opacity(0.9 * a.strength))
                 ctx.stroke(shaft, with: pale, style: StrokeStyle(lineWidth: width + sq * 0.09, lineCap: .round))
                 ctx.stroke(tri, with: pale, style: StrokeStyle(lineWidth: sq * 0.09, lineJoin: .round))
                 ctx.stroke(shaft, with: .color(a.color.opacity(a.strength)), style: StrokeStyle(lineWidth: width, lineCap: .round))

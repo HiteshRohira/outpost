@@ -60,8 +60,8 @@ struct StageSection: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(stage.title).font(.note(.headline, .semibold)).foregroundStyle(Theme.ink)
-                    Text(stage.subtitle).font(.subheadline).foregroundStyle(Theme.pencil)
+                    Text(stage.title).font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                    Text(stage.subtitle).font(.subheadline).foregroundStyle(Theme.quiet)
                 }
                 Spacer()
                 if doneCount > 0 {
@@ -79,7 +79,7 @@ struct StageSection: View {
                 }
             }
         }
-        .card()
+        .row()
     }
 }
 
@@ -114,7 +114,7 @@ struct FoldedUnits: View {
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
                 }
-                .card()
+                .row()
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
@@ -178,8 +178,8 @@ struct PathNode: View {
         // Behind the row, so the line always runs its full height even when large text makes it taller.
         .background(alignment: .leading) {
             VStack(spacing: 0) {
-                Rectangle().fill(isFirst ? .clear : Theme.rule).frame(width: 1.5)
-                Rectangle().fill(isLast ? .clear : Theme.rule).frame(width: 1.5)
+                Rectangle().fill(isFirst ? .clear : Theme.line).frame(width: 1.5)
+                Rectangle().fill(isLast ? .clear : Theme.line).frame(width: 1.5)
             }
             .frame(width: 44)
         }
@@ -204,8 +204,8 @@ struct UnitDetailView: View {
                 VStack(spacing: 10) {
                     UnitIcon(unit: unit, state: .next, size: 72)
                         .padding(.top, 8)
-                    Text(unit.title).font(.system(.title, design: .serif).bold())
-                    Text(unit.subtitle).foregroundStyle(Theme.pencil)
+                    Text(unit.title).font(.text(.title, .bold))
+                    Text(unit.subtitle).foregroundStyle(Theme.quiet)
                 }
 
                 CoachBubble(text: unit.keyIdea).padding(.vertical, 6)
@@ -219,7 +219,7 @@ struct UnitDetailView: View {
                         .buttonStyle(PrimaryButtonStyle())
                     if !unit.isRulesUnit, up.level < 3 {
                         Button("I know this already") { start(.testOut(unit)) }.buttonStyle(SecondaryButtonStyle())
-                        Text("Solve 3 puzzles cleanly to mark it as solid.").font(.footnote).foregroundStyle(Theme.pencil)
+                        Text("Solve 3 puzzles cleanly to mark it as solid.").font(.footnote).foregroundStyle(Theme.quiet)
                     }
                     if up.lessonDone, !unit.isRulesUnit {
                         Button("Replay lesson") { start(.lesson(unit)) }.buttonStyle(QuietButtonStyle())
@@ -238,12 +238,12 @@ struct UnitDetailView: View {
                     } label: {
                         Text("Stats").font(.subheadline.weight(.semibold))
                     }
-                    .card()
+                    .row()
                 }
             }
             .padding(16)
         }
-        .paper()
+        .page()
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -263,7 +263,7 @@ struct UnitDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .row()
     }
 
     private func nextStepHint(_ up: UnitProgress) -> String {
