@@ -121,6 +121,27 @@ struct ChessGame: Codable, Hashable, Identifiable {
         let list = a.accuracies.enumerated().filter { $0.offset >= from && ($0.offset % 2 == 0) == (side == .white) }.map(\.element)
         return list.isEmpty ? nil : list.reduce(0, +) / Double(list.count)
     }
+
+    /// The mistakes the report talks about, in order. The analysis only looks for them among the moves made this time, so in a
+    /// game picked up from an earlier position the ones that were already on the board are added here.
+    /// Those have no lesson: practice gets them from the game they were first played in.
+    var moments: [KeyMoment] {
+        guard let a = analysis, let pgn = parsed, a.fits(moves: pgn.moves) else { return [] }
+        let known = Set(a.keyMoments.map(\.ply))
+        let drop = { (ply: Int) in a.evals[ply].win(for: userColor) - a.evals[ply + 1].win(for: userColor) }
+        let missing = a.classes.indices
+            .filter { a.classes[$0].isError && pgn.positions[$0].turn == userColor && !known.contains($0) }
+            .sorted { drop($0) > drop($1) }
+            .compactMap { ply -> KeyMoment? in
+                let pos = pgn.positions[ply]
+                guard let uci = a.best[ply], let best = Move(uci: uci), pos.isLegal(best) else { return nil }
+                let found = MotifDetector.detect(position: pos, best: best, mateIn: a.evals[ply].mate(for: userColor),
+                                                 winAfterBest: a.evals[ply].win(for: userColor))
+                return KeyMoment(ply: ply, played: pgn.moves[ply].uci, best: uci, line: [uci], kind: a.classes[ply], motif: found.motif,
+                                 why: found.why, refutation: nil, alternatives: [])
+            }
+        return (a.keyMoments + missing.prefix(max(0, GameAnalyzer.maxKeyMoments - a.keyMoments.count))).sorted { $0.ply < $1.ply }
+    }
 }
 
 /// Keeps recently parsed games in memory, including the ones that failed to parse.
@@ -288,10 +309,24 @@ struct KeyMoment: Codable, Hashable, Identifiable {
     let kind: MoveClass
     let motif: Motif
     let why: String
-    let refutation: String?
+    var refutation: String?
     var alternatives: [String]
     /// What it teaches. Nil when it wouldn't make a fair puzzle (see `PuzzleChoice`).
     var lesson: MomentLesson? = nil
+    /// Best play after the move you made, starting with their answer. Nil in games read before this was kept.
+    var reply: [String]? = nil
+
+    /// What the better move is really after, when that only shows a move later: "After Bxc6, dxc5 hits the bishop on d6, with the queen right
+    /// behind it, and wins material." What exactly is won depends on their answer, so it names the idea and not a prize.
+    func point(in p: Position) -> String? {
+        guard !why.contains(" wins "), !why.contains("mate"),
+              let won = LineReader.payoff(of: line, from: p, for: p.turn, within: 7) else { return nil }
+        let moves = line.compactMap { Move(uci: $0) }, key = LineReader.setup(of: won, in: moves, from: p, for: p.turn)
+        let sans = LineReader.sans(of: moves, from: p)
+        guard key >= 2, sans.indices.contains(key) else { return nil }
+        let hits = MoveStory.hits(moves[key], in: moves.prefix(key).reduce(p) { $0.applying($1) }).map { "\($0), and " } ?? ""
+        return key == 2 ? "After \(sans[1]), \(sans[2]) \(hits)wins material." : "It leads to \(sans[key]), which \(hits)wins material."
+    }
 }
 
 struct GameAnalysis: Codable, Hashable {
@@ -358,6 +393,7 @@ extension KeyMoment {
         refutation = try? c.decodeIfPresent(String.self, forKey: .refutation)
         alternatives = (try? c.decode([String].self, forKey: .alternatives)) ?? []
         lesson = try? c.decodeIfPresent(MomentLesson.self, forKey: .lesson)
+        reply = try? c.decodeIfPresent([String].self, forKey: .reply)
     }
 }
 

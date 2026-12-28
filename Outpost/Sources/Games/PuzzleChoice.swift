@@ -119,11 +119,13 @@ enum LineReader {
         /// Half-moves until it's yours to keep.
         let ply: Int
         let gain: Int
-        let captured: PieceKind?
-        /// "a knight", or "material" when it's a trade that comes out ahead.
+        /// What changed hands since the line began.
+        let swing: MaterialSwing
+        /// "a knight", "a queen for a rook", or "material" when it's a longer trade that comes out ahead.
         var prize: String {
-            guard let captured, captured != .pawn, gain >= captured.value else { return "material" }
-            return "a \(captured.name)"
+            guard let top = swing.won.first else { return "material" }
+            if gain >= top.value { return "a \(top.name)" }
+            return swing.won.count == 1 && swing.lost.count == 1 ? "a \(top.name) for a \(swing.lost[0].name)" : "material"
         }
     }
 
@@ -138,8 +140,7 @@ enum LineReader {
     /// `base` is the balance to compare with, normally the one at the start of the line.
     static func payoff(of line: [String], from start: Position, for side: PieceColor, within horizon: Int, base: Int? = nil) -> Payoff? {
         let base = base ?? balance(start, for: side)
-        var p = start, last: Move?
-        var biggest: PieceKind?
+        var p = start, last: Move?, lastWasCapture = false
         var found: Payoff?
         /// When the count first got there. It's only believed once things settle, which can be a little later.
         var reached: Int?
@@ -147,21 +148,23 @@ enum LineReader {
         let moves = line.prefix(horizon + 4).compactMap { Move(uci: $0) }
         for ply in 0...moves.count {
             let next = ply < moves.count && p.isLegal(moves[ply]) ? moves[ply] : nil
-            // In the middle of a trade or a check the count means nothing yet.
-            let busy: Bool = if p.isInCheck { true }
+            // In the middle of a trade or a check the count means nothing yet. They can also put a check in before taking back.
+            let takenBack = lastWasCapture && ply + 2 < moves.count && moves[ply + 2].to == last?.to
+            let busy: Bool = if p.isInCheck || takenBack { true }
                 else if let next { p.isCapture(next) || next.promotion != nil }
                 else { last.map { p.isAttacked($0.to, by: p.turn) } ?? false }
             let gain = balance(p, for: side) - base
-            if ply > 0, gain >= 2, reached == nil, ply <= horizon { reached = ply }
+            if gain < 2 { reached = nil } // a trade that went back to even
+            else if ply > 0, reached == nil, ply <= horizon { reached = ply }
             // Some lines are captures to the very end. On your own turn nothing is waiting to be taken back, so that count will do.
-            if ply > 0, p.turn == side { unsettled = gain >= 2 ? reached.map { Payoff(ply: $0, gain: gain, captured: biggest) } : nil }
+            if ply > 0, p.turn == side { unsettled = gain >= 2 ? reached.map { Payoff(ply: $0, gain: gain, swing: MaterialSwing(from: start, to: p, for: side)) } : nil }
             if ply > 0, !busy {
                 settled = true
                 if gain < 2 { found = nil; reached = nil }
-                else if found == nil, let reached { found = Payoff(ply: ply <= horizon ? ply : reached, gain: gain, captured: biggest) }
+                else if found == nil, let reached { found = Payoff(ply: ply <= horizon ? ply : reached, gain: gain, swing: MaterialSwing(from: start, to: p, for: side)) }
             }
             guard let next else { break }
-            if p.turn == side, let c = p.capturedPiece(next)?.kind, c.value > (biggest?.value ?? 0) { biggest = c }
+            lastWasCapture = p.isCapture(next)
             p = p.applying(next)
             last = next
         }
@@ -188,9 +191,60 @@ enum LineReader {
             return n == 1 ? "After \(san), \(replySAN) is mate." : "After \(san), \(replySAN) leads to mate in \(n)."
         }
         guard let won = payoff(of: answer.pv, from: next, for: them, within: horizon) else { return nil }
-        guard let taken = p.capturedPiece(m)?.kind else { return "After \(san), \(replySAN) wins \(won.prize)." }
-        let ahead = payoff(of: answer.pv, from: next, for: them, within: horizon, base: balance(p, for: them)) != nil
-        return "\(san) takes a \(taken.name), but \(replySAN) wins \(won.prize)\(ahead ? "" : " back")."
+        // Winning things can take some preparation. Then the move that does it gets named, not just the first one.
+        let moves = answer.pv.compactMap { Move(uci: $0) }
+        let key = setup(of: won, in: moves, from: next, for: them), sans = sans(of: moves, from: next)
+        let taken = p.capturedPiece(m)?.kind
+        let end = moves.prefix(won.ply).reduce(next) { $0.applying($1) }
+        let ahead = taken == nil || balance(end, for: them) - balance(p, for: them) >= 2
+        let wins = "wins \(won.prize)\(ahead ? "" : " back")"
+        let start = taken.map { "\(san) takes a \($0.name), but " }
+        let text = switch key {
+        case 0: start.map { "\($0)\(replySAN) \(wins)." } ?? "After \(san), \(replySAN) \(wins)."
+        case 2: start.map { "\($0)after \(sans[0]) \(sans[1]), \(sans[2]) \(wins)." } ?? "After \(san) \(sans[0]) \(sans[1]), \(sans[2]) \(wins)."
+        default: start.map { "\($0)\(replySAN) leads to \(sans[key]), which \(wins)." } ?? "After \(san), \(replySAN) leads to \(sans[key]), which \(wins)."
+        }
+        // The count can look worse than the position is. Say so instead of promising them all of it.
+        let counted = Double(balance(end, for: them)), judged = Double(them == .white ? answer.eval.cp : -answer.eval.cp) / 100
+        return ahead && counted - judged >= 2.5 ? text + " You get some of it back." : text
+    }
+
+    /// The move that makes `won` happen: the one before the capture that takes the prize, or the capture itself when it comes first.
+    static func setup(of won: Payoff, in line: [Move], from start: Position, for side: PieceColor) -> Int {
+        var p = start, capture = 0
+        for (i, m) in line.prefix(won.ply).enumerated() {
+            if p.turn == side, let c = p.capturedPiece(m), won.swing.won.first.map({ $0 == c.kind }) ?? true { capture = i }
+            p = p.applying(m)
+        }
+        return max(0, capture - 2)
+    }
+
+    static func sans(of line: [Move], from start: Position) -> [String] {
+        var p = start, out: [String] = []
+        for m in line {
+            guard p.isLegal(m) else { break }
+            out.append(p.san(m))
+            p = p.applying(m)
+        }
+        return out
+    }
+
+    /// How far to show a line: until something has been won and kept, or else to the last quiet moment in the first few moves.
+    /// The count runs from `root`, where the whole story began.
+    static func stop(of line: [Move], from p: Position, root: Position) -> Int {
+        let uci = line.map(\.uci), end = line.reduce(p) { $0.applying($1) }
+        if end.isCheckmate, line.count <= 11 { return line.count }
+        // Something is already won or lost: look for the next thing.
+        let settled = abs(balance(p, for: .white) - balance(root, for: .white)) >= 2
+        let found = PieceColor.allCases.compactMap { payoff(of: uci, from: p, for: $0, within: 9, base: settled ? nil : balance(root, for: $0))?.ply }
+        if let first = found.min() { return first }
+        var cur = p, quiet = min(5, line.count)
+        for (i, m) in line.prefix(7).enumerated() {
+            cur = cur.applying(m)
+            let next = i + 1 < line.count ? line[i + 1] : nil
+            if i >= 1, !cur.isInCheck, next.map({ !cur.isCapture($0) }) ?? !cur.isAttacked(m.to, by: cur.turn) { quiet = i + 1 }
+        }
+        return quiet
     }
 }
 

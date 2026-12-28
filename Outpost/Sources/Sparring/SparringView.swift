@@ -38,6 +38,7 @@ private struct SparringBoardView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var games: GamesStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var controller: SparringController
     @State private var confirmResign = false
     @State private var confirmLeave = false
@@ -45,6 +46,9 @@ private struct SparringBoardView: View {
     @State private var fixing: FixSheet?
     @State private var fixed = false
     @State private var showReview = false
+    /// Looking back at an earlier half-move while the game goes on. It has its own board, so a reply can't land on the wrong one.
+    @State private var lookingAt: Int?
+    @StateObject private var lookBoard = BoardModel()
     /// Which half-move the board shows once the game is over.
     @State private var shownPly = 0
     /// Course level before this game, to notice when it moved you up.
@@ -67,7 +71,7 @@ private struct SparringBoardView: View {
                       color: config.userColor.opposite, active: controller.thinking)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 40)
-            BoardView(model: controller.board, showCoordinates: store.state.settings.showCoordinates)
+            BoardView(model: lookingAt == nil ? controller.board : lookBoard, showCoordinates: store.state.settings.showCoordinates)
                 .padding(.trailing, 8)
                 .padding(.leading, store.state.settings.showCoordinates ? 2 : 8)
                 .layoutPriority(1)
@@ -91,6 +95,10 @@ private struct SparringBoardView: View {
         }
         .onChange(of: controller.result) { _, r in if r != nil { shownPly = controller.moves.count } }
         .onChange(of: shownPly) { _, ply in show(ply) }
+        .onChange(of: controller.moves.count) { _, _ in lookingAt = nil }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { controller.leave() } else if phase == .active { controller.comeBack() }
+        }
         .onDisappear { if !showReview, fixing == nil { controller.stop() } }
     }
 
@@ -162,9 +170,11 @@ private struct SparringBoardView: View {
             SideDot(color: color)
             Text(name).font(.text(.subheadline, .semibold)).foregroundStyle(Theme.ink)
             if active, name == "Partner" { ProgressView().controlSize(.small) }
+            if controller.clock != nil, let detail { Text(detail).font(.number(.subheadline)).foregroundStyle(Theme.quiet) }
             Spacer(minLength: 8)
-            if let detail { Text(detail).font(.number(.subheadline)).foregroundStyle(Theme.quiet) }
-            if active, name != "Partner" { Text("Your move").font(.text(.subheadline, .medium)).foregroundStyle(Theme.accent) }
+            if let clock = controller.clock { ClockLabel(clock: clock, side: color) }
+            else if let detail { Text(detail).font(.number(.subheadline)).foregroundStyle(Theme.quiet) }
+            else if active, name != "Partner" { Text("Your move").font(.text(.subheadline, .medium)).foregroundStyle(Theme.accent) }
         }
         .accessibilityElement(children: .combine)
         .animation(.easeOut(duration: 0.15), value: active)
@@ -174,7 +184,8 @@ private struct SparringBoardView: View {
 
     private var playing: some View {
         VStack(spacing: 12) {
-            Spacer(minLength: 0)
+            ScoreSheet(sans: sans, ply: lookingAt ?? controller.moves.count, onSelect: look(at:))
+                .frame(maxHeight: .infinity)
             if controller.engineMissing {
                 Label("The sparring model couldn't load on this device.", systemImage: "exclamationmark.triangle")
                     .font(.footnote).foregroundStyle(Theme.warning)
@@ -184,13 +195,17 @@ private struct SparringBoardView: View {
                         .font(.footnote).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
                 }
                 HStack(spacing: 10) {
-                    Button { controller.takeBack() } label: { toolLabel("Take back", "arrow.uturn.backward") }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(!controller.canTakeBack)
-                    if controller.isRound {
-                        Button { controller.showOpeningMove() } label: { toolLabel("Hint", "lightbulb") }
+                    if lookingAt != nil {
+                        Button("Back to the game") { look(at: controller.moves.count) }.buttonStyle(PrimaryButtonStyle())
+                    } else {
+                        Button { controller.takeBack() } label: { toolLabel("Take back", "arrow.uturn.backward") }
                             .buttonStyle(SecondaryButtonStyle())
-                            .disabled(controller.suggestedMove == nil || !controller.board.arrows.isEmpty)
+                            .disabled(!controller.canTakeBack)
+                        if controller.isRound {
+                            Button { controller.showOpeningMove() } label: { toolLabel("Hint", "lightbulb") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .disabled(controller.suggestedMove == nil || !controller.board.arrows.isEmpty)
+                        }
                     }
                 }
                 .lineLimit(1).minimumScaleFactor(0.5)
@@ -198,6 +213,16 @@ private struct SparringBoardView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+    }
+
+    /// Shows an earlier position. The last move is the game itself.
+    private func look(at ply: Int) {
+        guard ply < controller.moves.count, controller.positions.indices.contains(ply) else { lookingAt = nil; return }
+        lookBoard.interactive = false
+        lookBoard.orientation = config.userColor
+        lookBoard.setPosition(controller.positions[ply], lastMove: ply > 0 ? controller.moves[ply - 1] : nil)
+        lookingAt = ply
+        Haptics.tap()
     }
 
     /// The symbols differ in height, and the buttons shouldn't.
@@ -321,7 +346,8 @@ private struct SparringBoardView: View {
             onNext(SparringGameConfig(course: course, progress: p, userElo: config.userElo))
         } else {
             // The other color this time.
-            onNext(SparringGameConfig(userColor: config.userColor.opposite, band: config.band, userElo: config.userElo))
+            onNext(SparringGameConfig(userColor: config.userColor.opposite, band: config.band, userElo: config.userElo,
+                                      clock: config.clock.map { GameClock($0.control) }))
         }
     }
 
@@ -339,6 +365,55 @@ private struct SparringBoardView: View {
             let played = controller.moves[ply]
             controller.board.arrows = [BoardArrow(from: played.from, to: played.to, color: Theme.slip), BoardArrow(from: best.from, to: best.to)]
         }
+    }
+}
+
+/// The moves so far, two to a line like on paper. Tap one to see the board as it was.
+private struct ScoreSheet: View {
+    let sans: [String]
+    /// The half-move on the board.
+    let ply: Int
+    var onSelect: (Int) -> Void
+
+    @ScaledMetric(relativeTo: .body) private var numberWidth: CGFloat = 32
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(stride(from: 0, to: sans.count, by: 2)), id: \.self) { i in
+                        HStack(spacing: 8) {
+                            Text("\(i / 2 + 1)").font(.number(.subheadline, .regular)).foregroundStyle(Theme.quiet)
+                                .frame(width: numberWidth, alignment: .leading)
+                            cell(i)
+                            if i + 1 < sans.count { cell(i + 1) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                        }
+                        .overlay(alignment: .bottom) { Hairline() }
+                        .id(i / 2)
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .overlay {
+                if sans.isEmpty { Text("The moves show up here as you play.").font(.subheadline).foregroundStyle(Theme.quiet) }
+            }
+            .onAppear { proxy.scrollTo((sans.count - 1) / 2, anchor: .bottom) }
+            .onChange(of: sans.count) { _, n in withAnimation(.smooth(duration: 0.25)) { proxy.scrollTo((n - 1) / 2, anchor: .bottom) } }
+        }
+    }
+
+    private func cell(_ i: Int) -> some View {
+        let current = ply == i + 1
+        return Button { onSelect(i + 1) } label: {
+            Text(sans[i]).font(.move(.body, current ? .bold : .regular)).foregroundStyle(Theme.ink)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                .background(current ? Theme.accentSoft : .clear)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the board after this move")
+        .accessibilityAddTraits(current ? .isSelected : [])
     }
 }
 
@@ -360,6 +435,7 @@ struct SparringSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(FreeGame.bandKey) private var storedBand = 0
     @AppStorage(FreeGame.sideKey) private var storedSide = SparringSide.random.rawValue
+    @AppStorage(FreeGame.timeKey) private var storedTime = TimeControl.usual
     /// Best guess at the user's playing strength (latest chess.com rating), if known.
     let suggestedRating: Int?
 
@@ -394,6 +470,15 @@ struct SparringSetupView: View {
                         .pickerStyle(.segmented)
                     }
                     .row()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Time each").font(.text(.headline, .semibold)).foregroundStyle(Theme.ink)
+                        Picker("Time each", selection: $storedTime) {
+                            Text("None").tag(TimeControl.none)
+                            ForEach(TimeControl.all) { Text($0.label).tag($0.id) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    .row()
                 }
                 .padding(.horizontal, 16)
             }
@@ -408,7 +493,7 @@ struct SparringSetupView: View {
 
 /// A full game without an opening to learn. Starts with the settings used last.
 enum FreeGame {
-    static let bandKey = "sparring.band", sideKey = "sparring.side"
+    static let bandKey = "sparring.band", sideKey = "sparring.side", timeKey = "sparring.time"
 
     static func defaultBand(_ chessCom: Int?) -> Int { chessCom.map { SparringLevel.band(for: SparringLevel.lichess(fromChessCom: $0)) } ?? 1200 }
 
@@ -418,10 +503,17 @@ enum FreeGame {
     }
     static var side: SparringSide { UserDefaults.standard.string(forKey: sideKey).flatMap(SparringSide.init) ?? .random }
 
+    /// Ten minutes each unless you picked something else. Nil without a clock.
+    static var time: TimeControl? {
+        let id = UserDefaults.standard.string(forKey: timeKey) ?? TimeControl.usual
+        return TimeControl.all.first { $0.id == id }
+    }
+
     static func config(_ chessCom: Int?) -> SparringGameConfig {
         let band = band(chessCom)
         return SparringGameConfig(userColor: side.resolve(), band: band,
-                                  userElo: chessCom.map(SparringLevel.lichess(fromChessCom:)) ?? SparringLevel.elo(band))
+                                  userElo: chessCom.map(SparringLevel.lichess(fromChessCom:)) ?? SparringLevel.elo(band),
+                                  clock: time.map { GameClock($0) })
     }
 }
 
@@ -442,8 +534,10 @@ struct FreeGameRow: View {
     @EnvironmentObject private var games: GamesStore
     @AppStorage(FreeGame.bandKey) private var storedBand = 0
     @AppStorage(FreeGame.sideKey) private var storedSide = SparringSide.random.rawValue
+    @AppStorage(FreeGame.timeKey) private var storedTime = TimeControl.usual
 
     var body: some View {
+        let time = TimeControl.all.first { $0.id == storedTime }?.sentence ?? "No clock"
         let rating = games.chessComRating(username: store.state.settings.username)
         let band = storedBand > 0 ? storedBand : FreeGame.defaultBand(rating)
         let side = SparringSide(rawValue: storedSide) ?? .random
@@ -451,12 +545,12 @@ struct FreeGameRow: View {
             if let game = saved.current {
                 Text("Unfinished: \(game.summary)").font(.subheadline).foregroundStyle(Theme.quiet)
             } else {
-                Text("Any opening, played to the end against a partner who plays like a person rated \(SparringLevel.label(band)). \(side == .random ? "Random color." : "You play \(side.title).")")
+                Text("Any opening, played to the end against a partner who plays like a person rated \(SparringLevel.label(band)). \(side == .random ? "Random color." : "You play \(side.title).") \(time).")
                     .font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
                 Button(saved.current == nil ? "Play" : "Resume", action: play).buttonStyle(SmallButtonStyle(filled: true))
-                if saved.current == nil { Button("Change partner") { showSetup = true }.buttonStyle(SmallButtonStyle()) }
+                if saved.current == nil { Button("Change game") { showSetup = true }.buttonStyle(SmallButtonStyle()) }
             }
             .disabled(!MaiaEngine.isBundled)
         }

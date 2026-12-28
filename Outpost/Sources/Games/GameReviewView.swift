@@ -39,6 +39,7 @@ struct GameReviewView: View {
     /// Analyzing again. The old analysis stays on screen until the new one is ready.
     @State private var redoing = false
     @State private var playOn: SparringGameConfig?
+    @State private var exploring: Exploration?
     /// The mistakes you're asked about before the report. Empty when there's nothing to ask, or it's done.
     @State private var questions: [Puzzle] = []
     @State private var questionIndex = 0
@@ -71,10 +72,13 @@ struct GameReviewView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
+        .toolbar(.hidden, for: .tabBar) // room for the notes and their buttons
         .task(id: gameId) { setUp() }
         .task(id: analysisKey) { await analyzeIfNeeded() }
         .fullScreenCover(item: $flow) { f in LearnFlowView(flow: f, onClose: { flow = nil }, onChange: { flow = $0 }) }
         .fullScreenCover(item: $playOn) { SparringGameView(config: $0) }
+        .fullScreenCover(item: $exploring) { LineExplorerView($0) }
+        .task(id: "\(analysisKey)-\(controller == nil)") { await fillReplies() }
         .sensoryFeedback(.selection, trigger: ply) { _, _ in Haptics.enabled }
         .onChange(of: ply) { old, new in sync(from: old, to: new) }
         // Side switched or "Analyze again": drop the old arrows and grade marks right away.
@@ -177,7 +181,15 @@ struct GameReviewView: View {
             .background(alignment: .bottom) { Hairline() }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(summary(game)).font(.subheadline).foregroundStyle(Theme.quiet)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(summary(game)).font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        if parsed.positions[ply].outcome == nil {
+                            Button("Try moves") { exploring = Exploration(position: parsed.positions[ply], game: game, elo: Int(store.state.rating)) }
+                                .buttonStyle(SmallButtonStyle())
+                                .accessibilityHint("Move the pieces from this position and see the best answers")
+                        }
+                    }
                     if let a = analysis {
                         if redoing { ownAnalysisStatus }
                         if let course = OpeningCourse.course(game.course),
@@ -185,7 +197,7 @@ struct GameReviewView: View {
                                                         userColor: game.userColor, won: game.result == .win, fromPly: game.fromPly ?? 0) {
                             OpeningVerdict(course: course, debrief: debrief, positions: parsed.positions, helped: game.helped == true, onJump: { go($0) })
                         }
-                        notes(game: game, parsed: parsed, analysis: a)
+                        notes(game: game, parsed: parsed)
                         numbers(game: game, parsed: parsed, analysis: a)
                     } else {
                         analysisStatus
@@ -220,17 +232,22 @@ struct GameReviewView: View {
     }
 
     @ViewBuilder
-    private func notes(game: ChessGame, parsed: ParsedGame, analysis a: GameAnalysis) -> some View {
-        if a.keyMoments.isEmpty {
+    private func notes(game: ChessGame, parsed: ParsedGame) -> some View {
+        let moments = game.moments
+        if moments.isEmpty {
             Text(game.result == .loss ? "No single big mistake. It slipped away little by little." : "No big mistakes. A clean game.").font(.text(.title2, .semibold)).foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
             VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: a.keyMoments.count == 1 ? "The move to remember" : "Moves to remember")
-                ForEach(a.keyMoments) { m in
+                SectionHeader(title: moments.count == 1 ? "The move to remember" : "Moves to remember")
+                ForEach(moments) { m in
                     if parsed.moves.indices.contains(m.ply) {
                         MomentNote(moment: m, game: game, parsed: parsed, isShown: ply == m.ply,
                                    onJump: { go(m.ply) },
+                                   onExplain: {
+                                       go(m.ply)
+                                       exploring = Exploration(moment: m, position: parsed.positions[m.ply], game: game, elo: Int(store.state.rating))
+                                   },
                                    onTrain: { unit in flow = store.flow(for: unit) },
                                    onPlay: parsed.positions[0] == .start && MaiaEngine.isBundled
                                        ? { playOn = playConfig(from: m.ply, game: game, parsed: parsed) } : nil)
@@ -250,8 +267,12 @@ struct GameReviewView: View {
                     StatTile(value: accuracy(game.userColor.opposite), label: "Theirs")
                     StatTile(value: a.evals[safe: ply]?.label ?? "–", label: "This position")
                 }
-                EvalGraph(analysis: a, userColor: game.userColor, ply: $ply)
+                EvalGraph(analysis: a, moments: game.moments, userColor: game.userColor, ply: $ply)
                 Text("Higher is better for you. Drag to move through the game.").font(.footnote).foregroundStyle(Theme.quiet)
+                if let from = game.fromPly, from > 0, let start = parsed.positions[safe: from] {
+                    Text("Accuracy counts from move \(start.fullmoveNumber), where you picked this game up.").font(.footnote).foregroundStyle(Theme.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let opening = parsed.opening { Text(opening.name).font(.text(.subheadline)).foregroundStyle(Theme.quiet) }
                 HStack {
                     Text("Read at depth \(a.depth)").font(.footnote).foregroundStyle(Theme.quiet)
@@ -425,6 +446,17 @@ struct GameReviewView: View {
         }
     }
 
+    /// Games read before the answer to a mistake was kept get it now, so the notes can say what really happens.
+    private func fillReplies() async {
+        guard controller == nil, let p = parsed, let a = analysis, !redoing else { return }
+        let level = store.state.settings.analysisLevel
+        for m in a.keyMoments where m.reply == nil && p.positions.indices.contains(m.ply + 1) {
+            let line = await StockfishService.shared.analyse(p.positions[m.ply + 1], depth: level.checkDepth, maxMillis: level.checkMillis).first
+            if Task.isCancelled { return }
+            if let line { games.setReply(line, forMoveAt: m.ply, in: gameId) }
+        }
+    }
+
     private func noteReviewed(_ g: ChessGame) {
         store.markPlan(.review)
         // Only the one Today would suggest, or reviewing an older game would bring that one back.
@@ -536,7 +568,7 @@ enum GameHeadline {
             return d.win >= 60 ? "Came out better" : d.isGood ? "Came out level" : "Came out worse"
         }
         let drop = { (ply: Int) in a.evals[ply].win(for: g.userColor) - a.evals[ply + 1].win(for: g.userColor) }
-        guard let m = a.keyMoments.max(by: { drop($0.ply) < drop($1.ply) }) else { return "No big mistakes" }
+        guard let m = g.moments.max(by: { drop($0.ply) < drop($1.ply) }) else { return "No big mistakes" }
         return what(m, analysis: a, positions: positions) + ", move \(positions[m.ply].fullmoveNumber)"
     }
 
@@ -562,6 +594,7 @@ enum GameHeadline {
 
 struct EvalGraph: View {
     let analysis: GameAnalysis
+    let moments: [KeyMoment]
     let userColor: PieceColor
     @Binding var ply: Int
 
@@ -573,7 +606,7 @@ struct EvalGraph: View {
     var body: some View {
         let points = analysis.evals.enumerated().map { Point(id: $0.offset, win: $0.element.win(for: userColor)) }
         let n = max(1, points.count - 1)
-        let marks = analysis.keyMoments.map { m in (m, analysis.evals[safe: m.ply + 1]?.win(for: userColor) ?? 50) }
+        let marks = moments.map { m in (m, analysis.evals[safe: m.ply + 1]?.win(for: userColor) ?? 50) }
         VStack(alignment: .leading, spacing: 8) {
             Chart {
                 ForEach(points) { p in
@@ -629,6 +662,7 @@ private struct MomentNote: View {
     let parsed: ParsedGame
     let isShown: Bool
     var onJump: () -> Void
+    var onExplain: () -> Void
     var onTrain: (Unit) -> Void
     var onPlay: (() -> Void)?
 
@@ -653,7 +687,10 @@ private struct MomentNote: View {
                          + Text("  ") + Text(Image(systemName: "arrow.right")).font(.caption.weight(.semibold)).foregroundStyle(Theme.quiet)
                          + Text("  ") + Text(best).font(.move(.body, .semibold)).foregroundStyle(Theme.success))
                             .accessibilityLabel("You played \(parsed.sans[moment.ply]), \(best) was better")
-                        Text(moment.why).font(.text(.body)).foregroundStyle(Theme.ink)
+                        Text([moment.why, moment.point(in: pos)].compactMap { $0 }.joined(separator: " ")).font(.text(.body)).foregroundStyle(Theme.ink)
+                        if let from = game.fromPly, moment.ply < from, let start = parsed.positions[safe: from] {
+                            Text("Already played when you picked this game up on move \(start.fullmoveNumber).").font(.text(.subheadline)).foregroundStyle(Theme.quiet)
+                        }
                         if let r = moment.refutation { Text(r).font(.text(.subheadline)).foregroundStyle(Theme.quiet) }
                     }
                     .multilineTextAlignment(.leading)
@@ -667,6 +704,7 @@ private struct MomentNote: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button("Show me why", action: onExplain).buttonStyle(SmallButtonStyle())
                     if let onPlay { Button("Play from here", action: onPlay).buttonStyle(SmallButtonStyle()) }
                     // Saved positions come back in the Daily mix; tapping again takes this one out.
                     // Only for moments that make a fair puzzle.

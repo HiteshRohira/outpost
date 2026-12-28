@@ -17,11 +17,13 @@ struct SavedSparringGame: Codable, Equatable {
     /// The partner's reply you asked to practice against.
     var reply: String? = nil
     var helped: Bool? = nil
+    var clock: GameClock? = nil
 
     var moveNumber: Int { moves.count / 2 + 1 }
 
     var summary: String {
         (OpeningCourse.course(course).map { "\($0.name) · " } ?? "") + "Move \(moveNumber) · You play \(userColor == .white ? "White" : "Black") · Partner \(SparringLevel.label(band))"
+            + (clock.map { " · \(GameClock.text($0.left(userColor))) left" } ?? "")
     }
 
     /// Replays the moves from the start. Nil if any of them doesn't fit.

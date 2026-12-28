@@ -346,6 +346,27 @@ final class OpeningTests: XCTestCase {
         XCTAssertNil(g.accuracy(of: .black), "Black never got to move")
     }
 
+    func testAMistakeFromBeforeYouPickedTheGameUpIsStillNamed() throws {
+        // Black loses the game with 3...Nf6, then plays on from after it.
+        let pgn = "1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. d3 d6 5. Nf3 Be7 1-0"
+        var g = Fixtures.game(pgn: pgn, userColor: .black)
+        let parsed = try XCTUnwrap(g.parsed)
+        var best = [String?](repeating: nil, count: parsed.positions.count)
+        best[5] = "g7g6"
+        var a = Fixtures.analysis(parsed, cps: [20, 20, 20, 20, 20, 20, 610, 600, 600, 600, 600], best: best, userColor: .black)
+        XCTAssertEqual(a.keyMoments.map(\.ply), [5])
+        g.analysis = a
+        XCTAssertEqual(g.moments, a.keyMoments, "nothing is listed twice")
+
+        a.keyMoments = [] // what the analysis finds when only the later moves are new
+        g.fromPly = 7
+        g.analysis = a
+        XCTAssertEqual(try XCTUnwrap(g.userAccuracy), 100, accuracy: 0.01)
+        XCTAssertEqual(g.moments.map(\.played), ["g8f6"])
+        XCTAssertEqual(GameHeadline.sentence(g), "Slipped with Nf6, move 3")
+        XCTAssertTrue(AutoPractice.puzzles(from: g, rating: 1200).isEmpty, "the first game already asked about it")
+    }
+
     func testReadingOnlyTheOpening() throws {
         XCTAssertEqual(PGNGame.parse(Fixtures.scholars, maxPlies: 3)?.moves, Array(try XCTUnwrap(PGNGame.parse(Fixtures.scholars)).moves.prefix(3)))
     }

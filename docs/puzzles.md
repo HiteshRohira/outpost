@@ -43,4 +43,4 @@ The puzzle plays the last two moves of each side first, or everything when the g
 
 ## When you're wrong
 
-Stockfish's answer is played on the board and explained, like "Bxg4 takes a knight, but Bb4 wins a knight back." Another move that's about as good as the listed one is accepted.
+Stockfish's answer is played on the board and explained, like "Bxg4 takes a knight, but Bb4 wins a knight back." When it takes some preparation, the move that does it is named too: "Qxe4 takes a pawn, but after Nxe5 dxe5, Bc6 wins a rook. You get some of it back." Another move that's about as good as the listed one is accepted.

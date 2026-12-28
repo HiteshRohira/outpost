@@ -189,7 +189,7 @@ private struct GameRow: View {
     }
 
     /// A game without a slip has nothing to tell, so it goes by its opponent.
-    private var hasStory: Bool { game.analysis?.keyMoments.isEmpty == false }
+    private var hasStory: Bool { !game.moments.isEmpty }
 
     private var detail: String {
         let who = !hasStory ? "" : game.source == .sparring ? "Free game" : game.opponent.username

@@ -312,6 +312,15 @@ final class GamesStore: ObservableObject {
         if a != nil { onAnalyzed?(games[i]) }
     }
 
+    /// Fills in what the other side had after a mistake, for games read before that was kept.
+    func setReply(_ line: EngineLine, forMoveAt ply: Int, in id: String) {
+        guard let i = games.firstIndex(where: { $0.id == id }), let pgn = games[i].parsed, pgn.moves.indices.contains(ply),
+              let k = games[i].analysis?.keyMoments.firstIndex(where: { $0.ply == ply }) else { return }
+        games[i].analysis?.keyMoments[k].reply = line.pv
+        games[i].analysis?.keyMoments[k].refutation = LineReader.refutation(pgn.moves[ply], in: pgn.positions[ply], answer: line)
+        scheduleSave()
+    }
+
     /// Analyzes one game straight away, whether or not a screen stays open for it.
     func analyzeNow(_ id: String, level: AnalysisLevel) {
         guard soloProgress[id] == nil, reviewAnalyzing[id] == nil, batchProgress?.currentGameId != id,

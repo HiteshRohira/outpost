@@ -15,8 +15,9 @@ A calm, focused iOS chess learning and tutoring app built with SwiftUI.
 - **Today:** One thing to do now, shown on a real board, and the rest of the day under it.
 - **Library:** Your openings, every mistake from your own games, a free game, and all the lessons.
 - **Reviews ask first:** Opening a game shows you the positions you got wrong and lets you find the better move before you see the report.
+- **Show me why:** Every mistake in a review can be stepped through one move at a time, both the better line and what yours ran into, with each move explained and its threats drawn on the board. At every turn of the other side you see what people at that level really play there and where each answer leads. You can also move the pieces yourself, from any position in the game.
 - **Games become practice:** New chess.com games are read on the phone, and the mistakes that make fair puzzles join your Daily mix: something to win, a threat to stop, or one move that clearly works, and only if players around your level do find it. Each one first plays the moves that led there. See [how they're chosen](docs/puzzles.md). You can turn this off in You.
-- **Free game:** Play full games against [Maia-2](https://github.com/CSSLab/maia2), a neural network trained to play like humans at a chosen rating, running on-device with Core ML.
+- **Free game:** Play full games against [Maia-2](https://github.com/CSSLab/maia2), a neural network trained to play like humans at a chosen rating, running on-device with Core ML. Play with a clock (3, 5 or 10 minutes, or 15 with 10 seconds a move) or without one. It stops while you're away.
 - **Board & piece customization:** Eight built-in board themes, ten original piece sets, and support for importing custom `.chesspack` files.
 
 ## Building

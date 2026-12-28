@@ -162,7 +162,7 @@ final class GameAnalyzer: ObservableObject {
             guard lesson != nil || graded.classes[ply].isError else { continue }
             moments.append(KeyMoment(ply: ply, played: moves[ply].uci, best: bestUCI, line: top.pv, kind: graded.classes[ply], motif: detected.motif,
                                      why: detected.motif == .generic ? why(bestMove, e, lesson: lesson) ?? detected.why : detected.why,
-                                     refutation: LineReader.refutation(e.played, in: pos, answer: e.after), alternatives: alts, lesson: lesson))
+                                     refutation: LineReader.refutation(e.played, in: pos, answer: e.after), alternatives: alts, lesson: lesson, reply: e.after.pv))
         }
         // The ones that teach something first, then the biggest.
         moments = moments.sorted { ($0.lesson != nil ? 1 : 0, drop($0.ply)) > ($1.lesson != nil ? 1 : 0, drop($1.ply)) }
